@@ -11,5 +11,6 @@
         "noEmit": true,
         "types": ["node"]
     },
-    "files": ["dist/types/lib.d.ts"]
+    // both published entrypoints: '.' and './config'
+    "files": ["dist/types/lib.d.ts", "dist/types/defineConfig.d.ts"]
 }
