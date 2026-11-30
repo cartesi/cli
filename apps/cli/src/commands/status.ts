@@ -21,6 +21,16 @@ const formatStatus = (status: ApplicationStatus) => {
         : chalk.yellow(status);
 };
 
+/**
+ * Format the `--json` output. A deployment's withdrawal config holds bigints,
+ * which `JSON.stringify` cannot serialize, so write them as decimal strings.
+ */
+export const formatStatusJson = (value: {
+    status?: string;
+    deployments: RollupsDeployment[];
+}) =>
+    JSON.stringify(value, (_, v) => (typeof v === "bigint" ? v.toString() : v));
+
 export const createStatusCommand = () => {
     return new Command("status")
         .description("Shows the status of a local environment.")
@@ -38,10 +48,7 @@ export const createStatusCommand = () => {
 
             if (json) {
                 process.stdout.write(
-                    JSON.stringify({
-                        status: state,
-                        deployments,
-                    }),
+                    formatStatusJson({ status: state, deployments }),
                 );
             } else {
                 console.log(
