@@ -1,5 +1,24 @@
 # sdk
 
+## 0.12.0-beta.1
+
+### Minor Changes
+
+- 0122e37: bump machine-emulator to v0.23.0
+- c8fe685: the runtime image carries the Lua PRT node: `crisium.lua` and the recipe modules it loads, from machine-emulator v0.23.0, at `/opt/cartesi/prt/recipes`, the contract artifacts of dave v3.0.0-beta.1 at `/opt/cartesi/dave`, `cast` for its signatures, `lua-dkjson`, and `/opt/cartesi/prt/store-first-checkpoint.lua`, which stores the checkpoint the player starts epoch 0 from
+
+### Patch Changes
+
+- f41c657: bump nodejs to 24.22.3 (LTS; four security releases since 24.14.0, OpenSSL 3.5.9) and nvm to 0.41.0
+- b02fef8: bump passkey-server to 1.0.3
+- d405699: bump the PostgreSQL base image to the current postgres:18-trixie digest (PostgreSQL 18.7)
+- 0a28217: bump telegraf to 1.40.3, now taken from the official `telegraf:1.40.3-scratch` image (same static binary, pinned by digest) instead of the release tarball. Note for operators: telegraf 1.40.0 removed the deprecated aerospike and sflow inputs, the amon output, procstat's deprecated options, tail's from_beginning and kafka_consumer's connection_strategy, and 1.39.0 sets an explicit minimum TLS version; a telegraf configuration relying on any of those stops loading.
+- fe9d5a8: bump dave to v3.0.0-beta.1
+- bae7af9: bump rollups-node to 2.0.0-beta.1
+- d7483ce: bump baseimage to debian:trixie-20261123
+- 66f8c20: bump squashfs-tools to 4.7.5, which fixes a possible filesystem corruption with sparse files and a missed duplicate on files larger than the buffer (both introduced in 4.7). Drives holding such files come out byte-different, so a drive hash and the machine template hash may change on rebuild.
+- d911b88: bump alto to 1.2.8
+
 ## 0.12.0-alpha.45
 
 ### Minor Changes
