@@ -1,5 +1,21 @@
 # Changelog
 
+## 2.0.0-beta.1
+
+### Minor Changes
+
+- 86f3139: `cartesi build` and `cartesi run` now default to SDK 0.12.0-beta.1, which carries rollups-node 2.0.0-beta.1, Dave v3.0.0-beta.1, cartesi-machine 0.23 and the Lua PRT node that `type = "crisium"` runs
+- 4b76c0d: Require cartesi-machine 0.23. Machines stored by 0.22 can't be loaded by 0.23, and the rollups-node and Dave generation the sdk now ships refuses them: rebuild and redeploy every application. `cartesi doctor` applies the same range.
+- 6130a5c: the contract addresses and ABIs now come from rollups-contracts and dave v3.0.0-beta.1, through wagmi-plugin 1.0.0-alpha.10: every address moves, the devnet ones included, so applications deployed on the previous generation must be rebuilt on cartesi-machine 0.23 and redeployed, and the devnet state the sdk ships moves with them
+- 3dd0e15: export the `[prt]` configuration types from the library: `PrtOptions`, `PrtNode`, `PrtNodeType`, the crisium settings, and `ResolvedPrt` with its node types, which `run({ prt: true })` reads and `RunResult.prtConfig` returns
+- e707280: A `[prt.nodes.<label>]` entry can take `type = "crisium"`: `cartesi run --prt` then runs crisium, the Lua PRT player of the machine-emulator recipes, from the runtime image. As a sentinel (`mode = "sentinel"`, the default) it signs nothing and takes no account, computing the honest claims and reporting what a validator should have done. As a validator (`mode = "validator"`) it claims and disputes with a pool account, a devnet address or `private_key_file`, through a keystore the CLI makes for it, playing `kind = "honest"` (the default) or `"vandal"`, a scripted adversary that posts a made-up claim for epoch 0, loses the dispute and then idles, since only the honest player stores the checkpoints of later epochs. `warning_blocks`, `input_policy` and `dispute_policy` pass through to the player. A crisium node submits no sentry claims, so `sentry = true` is rejected on it.
+- 5380d78: a crisium entry takes `anomaly_handler = "<file>.lua"`: `cartesi run --prt` mounts the file's directory into the node read-only, puts it on `LUA_PATH` after the recipes and passes `--anomaly-handler=<module>`, so the player calls the module's function with each anomaly's kind and message instead of printing it to stderr. The file's name must be a Lua module name. Since its directory is the mount, the module may `require` helpers next to it, and a subdirectory keeps the mount to that directory
+
+### Patch Changes
+
+- c2fbee0: fix `cartesi status --json`, which failed with `Do not know how to serialize a BigInt` when an application has a withdrawal config; its bigint fields are now written as decimal strings
+- 7bd6bd9: Bump the rollups-explorer service to 2.0.0-beta.1, which supports rollups-node 2.0.0-beta.1.
+
 ## 2.0.0-alpha.43
 
 ### Minor Changes
