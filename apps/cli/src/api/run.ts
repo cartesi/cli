@@ -48,7 +48,11 @@ import { cliAccountsToFund } from "../signers.js";
 import type { ForkConfig } from "../types/chain.js";
 import { assertForkConfig } from "../validations.js";
 import { connect } from "../wallet.js";
-import { DEVNET_GUARDIAN, getWithdrawalConfig } from "../withdrawal.js";
+import {
+    DEVNET_GUARDIAN,
+    getWithdrawalConfig,
+    usesDevnetGuardian,
+} from "../withdrawal.js";
 import {
     type ConfigOptions,
     listrRenderer,
@@ -294,7 +298,10 @@ const reportPrtWarnings = (options: {
  * and before anything sends from them. Only accounts of the CLI pool: setting
  * the balance of any other would overwrite the developer's.
  */
-const fundCliAccounts = async (environment: EnvironmentOptions) => {
+const fundCliAccounts = async (
+    environment: EnvironmentOptions,
+    defaultGuardian: boolean,
+) => {
     const client = await connect({
         rpcUrl: `${host}:${environment.port}/anvil`,
     });
@@ -302,6 +309,7 @@ const fundCliAccounts = async (environment: EnvironmentOptions) => {
         client,
         cliAccountsToFund({
             claim: environment.claimSubmission ?? true,
+            defaultGuardian,
             prt: environment.prt ?? false,
             services: environment.services ?? [],
         }),
@@ -507,6 +515,11 @@ export const run = async (options: RunOptions = {}): Promise<RunResult> => {
             fork: forkConfig !== undefined,
         });
 
+    // whether the guardian is the CLI's devnet account, which it funds. Read
+    // again on a rebuild, like the withdrawal configuration
+    const defaultGuardian = () =>
+        usesDevnetGuardian(resolveConfig(options.config));
+
     // fail before starting the environment if it can't be derived
     if (fs.existsSync(imagePath)) {
         resolveWithdrawalConfig();
@@ -626,6 +639,9 @@ export const run = async (options: RunOptions = {}): Promise<RunResult> => {
                 prtConfig = resolved;
             }
             reportPrtWarnings({ claimStagingPeriod, notify, prtConfig });
+
+            // the rebuild may have made the guardian the CLI's default
+            await fundCliAccounts(environment, defaultGuardian());
         }
         await fundPrtNodes({ environment, prtConfig });
 
@@ -697,7 +713,7 @@ export const run = async (options: RunOptions = {}): Promise<RunResult> => {
     });
 
     // with or without a deploy, the node and the services sign from these
-    await fundCliAccounts(environment);
+    await fundCliAccounts(environment, defaultGuardian());
 
     // deploy the application built at .cartesi/image, if there is one
     if (deployOnStart) {

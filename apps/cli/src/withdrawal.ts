@@ -15,13 +15,28 @@ import {
     type WithdrawalConfig,
 } from "./config.js";
 import { testUsdWithdrawalOutputBuilderAddress } from "./contracts.js";
+import { GUARDIAN_INDEX } from "./devnet/constants.js";
 
 /**
- * Second account of the devnet mnemonic. The node signs with the first one, so the guardian
- * doesn't compete with it for nonces, and `cartesi foreclose` still finds it in the mnemonic.
+ * Devnet account 32 ({@link GUARDIAN_INDEX}), of the CLI pool, so the guardian shares nonces
+ * with neither the node nor the developer's accounts. Spelled out instead of derived, so
+ * importing it derives no key.
  */
 export const DEVNET_GUARDIAN: Address =
-    "0x70997970C51812dc3A010C7d01b50e0d17dc79C8";
+    "0xcF2d5b3cBb4D7bF04e3F7bFa8e27081B52191f91";
+
+/**
+ * Whether the guardian is the CLI's devnet account 32, which `cartesi run` funds: the
+ * application has an emergency withdrawal, which needs an accounts drive, and
+ * [withdrawal].guardian is unset or names that same account.
+ */
+export const usesDevnetGuardian = (config: Config): boolean => {
+    if (getAccountsDrive(config) === undefined) {
+        return false;
+    }
+    const guardian = config.withdrawal?.guardian;
+    return guardian === undefined || isAddressEqual(guardian, DEVNET_GUARDIAN);
+};
 
 export const DEVNET_WITHDRAWAL_OUTPUT_BUILDER: Address =
     testUsdWithdrawalOutputBuilderAddress;
@@ -247,7 +262,11 @@ export const describeWithdrawalConfig = (
         "withdrawal config",
         ...formatRows(
             [
-                address("guardian", DEVNET_GUARDIAN, "account 1"),
+                address(
+                    "guardian",
+                    DEVNET_GUARDIAN,
+                    `account ${GUARDIAN_INDEX}`,
+                ),
                 address(
                     "withdrawal_output_builder",
                     DEVNET_WITHDRAWAL_OUTPUT_BUILDER,

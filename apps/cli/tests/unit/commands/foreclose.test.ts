@@ -3,6 +3,7 @@ import { zeroAddress } from "viem";
 import { mnemonicToAccount } from "viem/accounts";
 import { resolveForecloseSigner } from "../../../src/foreclose";
 import { DEVNET_MNEMONIC } from "../../../src/devnet/constants";
+import { DEVNET_GUARDIAN } from "../../../src/withdrawal";
 
 // account 1 of the devnet mnemonic
 const guardian = "0x70997970C51812dc3A010C7d01b50e0d17dc79C8";
@@ -30,6 +31,24 @@ describe("resolveForecloseSigner", () => {
                 accountIndex: 1,
                 env: undefined,
             });
+        });
+
+        // the lookup searches only the first 20 accounts
+        it("should find the default guardian at devnet account 32", () => {
+            expect(
+                resolveForecloseSigner({ guardian: DEVNET_GUARDIAN, node }),
+            ).toEqual({ accountIndex: 32, env: undefined });
+        });
+
+        it("should look up the default guardian's address in another mnemonic", () => {
+            expect(() =>
+                resolveForecloseSigner({
+                    guardian: DEVNET_GUARDIAN,
+                    node: { kind: "mnemonic", mnemonic: otherMnemonic },
+                }),
+            ).toThrow(
+                "isn't one of the first 20 accounts of the mnemonic in use",
+            );
         });
 
         it("should use the given account index without a lookup", () => {

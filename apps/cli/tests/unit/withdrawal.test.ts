@@ -8,6 +8,8 @@ import {
     InvalidWithdrawalConfigError,
     parse,
 } from "../../src/config.js";
+import { getDevnetAccount } from "../../src/devnet/accounts.js";
+import { GUARDIAN_INDEX } from "../../src/devnet/constants.js";
 import {
     DEVNET_GUARDIAN,
     DEVNET_WITHDRAWAL_OUTPUT_BUILDER,
@@ -16,6 +18,7 @@ import {
     resolveAccountsDriveLayout,
     resolveWithdrawalConfig,
     type StoredMachineConfig,
+    usesDevnetGuardian,
 } from "../../src/withdrawal.js";
 
 /**
@@ -295,7 +298,7 @@ describe("describeWithdrawalConfig", () => {
                 "accounts        131072 × 32 bytes",
                 "",
                 "withdrawal config",
-                `  guardian                    ${DEVNET_GUARDIAN}  devnet account 1`,
+                `  guardian                    ${DEVNET_GUARDIAN}  devnet account 32`,
                 `  withdrawal_output_builder   ${DEVNET_WITHDRAWAL_OUTPUT_BUILDER}  devnet TestUsdWithdrawalOutputBuilder`,
                 "  account_size                32 bytes                                    default",
                 "  log2_leaves_per_account     0                                           derived",
@@ -335,5 +338,42 @@ describe("describeWithdrawalConfig", () => {
         expect(text).toContain(
             "size            4 MiB (2^22 bytes), at the beginning of 12 MiB",
         );
+    });
+});
+
+describe("usesDevnetGuardian", () => {
+    it("should be the CLI's guardian with an accounts drive and no guardian set", () => {
+        expect(usesDevnetGuardian(withAccountsDrive())).toBe(true);
+    });
+
+    // cartesi foreclose then signs as devnet account 32, which needs ETH
+    it("should be the CLI's guardian when set to devnet account 32", () => {
+        expect(
+            usesDevnetGuardian(
+                withAccountsDrive(`guardian = "${DEVNET_GUARDIAN}"`),
+            ),
+        ).toBe(true);
+    });
+
+    it("should not be the CLI's guardian when set to another account", () => {
+        expect(
+            usesDevnetGuardian(
+                withAccountsDrive(
+                    `guardian = "${getDevnetAccount(3).address}"`,
+                ),
+            ),
+        ).toBe(false);
+    });
+
+    // no accounts drive, no emergency withdrawal, no guardian
+    it("should be no guardian without an accounts drive", () => {
+        expect(usesDevnetGuardian(parse([""]))).toBe(false);
+    });
+});
+
+describe("DEVNET_GUARDIAN", () => {
+    it("should be devnet account 32, of the CLI pool", () => {
+        expect(DEVNET_GUARDIAN).toBe(getDevnetAccount(GUARDIAN_INDEX).address);
+        expect(GUARDIAN_INDEX).toBe(32);
     });
 });

@@ -35,6 +35,9 @@ export const NODE_SIGNER_INDEX = 30;
 /** The rollups-node's PRT signer, while the node claims. */
 export const NODE_PRT_SIGNER_INDEX = 31;
 
+/** The default guardian of the emergency withdrawal, which can foreclose the application. */
+export const GUARDIAN_INDEX = 32;
+
 /** Whether a devnet account belongs to the CLI pool. */
 export const isCliPoolIndex = (index: number): boolean =>
     index >= CLI_POOL_START && index < CLI_POOL_START + CLI_POOL_SIZE;

@@ -1,6 +1,7 @@
 import type { Address } from "viem";
 import { getDevnetAccount } from "./devnet/accounts.js";
 import {
+    GUARDIAN_INDEX,
     NODE_PRT_SIGNER_INDEX,
     NODE_SIGNER_INDEX,
 } from "./devnet/constants.js";
@@ -13,6 +14,8 @@ export type RunRoles = {
     claim: boolean;
     /** `--services` */
     services: readonly string[];
+    /** whether the guardian is the CLI's devnet account, see `usesDevnetGuardian` */
+    defaultGuardian: boolean;
 };
 
 /** A role the CLI gives a devnet account of its pool. */
@@ -45,6 +48,12 @@ export const CLI_ROLES: readonly CliRole[] = [
         indexes: [NODE_PRT_SIGNER_INDEX],
         when: "--prt",
         uses: ({ claim, prt }) => prt && claim,
+    },
+    {
+        id: "guardian",
+        description: "withdrawal guardian, can foreclose the application",
+        indexes: [GUARDIAN_INDEX],
+        uses: ({ defaultGuardian }) => defaultGuardian,
     },
 ];
 

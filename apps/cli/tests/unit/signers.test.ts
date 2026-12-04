@@ -4,6 +4,7 @@ import { isCliPoolIndex } from "../../src/devnet/constants";
 import { CLI_ROLES, cliAccountsToFund } from "../../src/signers";
 
 const devnet = (index: number) => getDevnetAccount(index).address;
+const run = { claim: true, defaultGuardian: true, prt: false, services: [] };
 
 describe("CLI_ROLES", () => {
     // funding sets the balance, which would overwrite the developer's
@@ -23,17 +24,26 @@ describe("CLI_ROLES", () => {
 
 describe("cliAccountsToFund", () => {
     it("should fund the node on every run", () => {
-        expect(
-            cliAccountsToFund({ claim: true, prt: false, services: [] }),
-        ).toEqual([devnet(30)]);
+        expect(cliAccountsToFund({ ...run, defaultGuardian: false })).toEqual([
+            devnet(30),
+        ]);
     });
 
     it("should fund the node's PRT signer with --prt while the node claims", () => {
         expect(
-            cliAccountsToFund({ claim: true, prt: true, services: [] }),
+            cliAccountsToFund({ ...run, defaultGuardian: false, prt: true }),
         ).toEqual([devnet(30), devnet(31)]);
         expect(
-            cliAccountsToFund({ claim: false, prt: true, services: [] }),
+            cliAccountsToFund({
+                ...run,
+                claim: false,
+                defaultGuardian: false,
+                prt: true,
+            }),
         ).toEqual([devnet(30)]);
+    });
+
+    it("should fund the guardian while it is the CLI's", () => {
+        expect(cliAccountsToFund(run)).toEqual([devnet(30), devnet(32)]);
     });
 });

@@ -368,8 +368,8 @@ describe("resolvePrtNodes", () => {
         it("should warn for the guardian, devnet or not", () => {
             expect(
                 resolve(
-                    { a: sling({ address: DEVNET_GUARDIAN }) },
-                    { guardian: DEVNET_GUARDIAN },
+                    { a: sling({ address: devnet(3) }) },
+                    { guardian: devnet(3) },
                 ).warnings,
             ).toEqual([
                 "[prt.nodes.a] is the guardian of the application, so its transactions may collide with an emergency withdrawal",
@@ -382,6 +382,18 @@ describe("resolvePrtNodes", () => {
             ).toEqual([
                 "[prt.nodes.a] is the guardian of the application, so its transactions may collide with an emergency withdrawal",
             ]);
+        });
+
+        // the default guardian is an account of the CLI pool
+        it("should reject the default guardian's account", () => {
+            expect(() =>
+                resolve(
+                    { a: sling({ address: DEVNET_GUARDIAN }) },
+                    { guardian: DEVNET_GUARDIAN },
+                ),
+            ).toThrowError(
+                "devnet account 32 is kept for the CLI's own signers (devnet accounts 30 to 49), so it can't run [prt.nodes.a]",
+            );
         });
 
         it("should accept an appointed-only entry on any account", () => {
