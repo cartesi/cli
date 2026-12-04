@@ -3,6 +3,8 @@
 /.nyc_output
 /bin
 /dist
+# temporary files bun build --compile leaves behind
+.*.bun-build
 /lib
 /package-lock.json
 /tmp
