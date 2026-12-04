@@ -8,8 +8,8 @@
         "outDir": "dist/types",
         "rootDir": "src"
     },
-    // only the library entrypoint and what it imports, the commands are not part
-    // of the public API and are typed by the CLI build
-    "files": ["src/lib.ts"],
+    // only the published entrypoints and what they import, the commands are not
+    // part of the public API and are typed by the CLI build
+    "files": ["src/lib.ts", "src/defineConfig.ts"],
     "include": []
 }
