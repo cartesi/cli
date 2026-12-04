@@ -485,6 +485,43 @@ describe("Compose node service", () => {
             });
         });
 
+        it("should not hide a mnemonic file the host names behind the devnet mnemonic", () => {
+            const compose = buildNodeCompose({
+                ...baseOptions,
+                cartesiEnvironmentVariables: {
+                    CARTESI_AUTH_MNEMONIC_FILE: "secrets/claimer.txt",
+                    CARTESI_PRT_AUTH_MNEMONIC_FILE: "secrets/prt.txt",
+                },
+            });
+            const env = compose.services?.rollups_node?.environment ?? {};
+
+            // the node reads an inline mnemonic before its file
+            expect(env).not.toHaveProperty("CARTESI_AUTH_MNEMONIC");
+            expect(env).not.toHaveProperty("CARTESI_PRT_AUTH_MNEMONIC");
+            expect(env).toMatchObject({
+                CARTESI_AUTH_MNEMONIC_FILE:
+                    "/run/secrets/cartesi_auth_mnemonic_file",
+                CARTESI_PRT_AUTH_MNEMONIC_FILE:
+                    "/run/secrets/cartesi_prt_auth_mnemonic_file",
+            });
+        });
+
+        it("should keep the devnet mnemonic of the signer whose file the host doesn't name", () => {
+            const compose = buildNodeCompose({
+                ...baseOptions,
+                cartesiEnvironmentVariables: {
+                    CARTESI_PRT_AUTH_MNEMONIC_FILE: "secrets/prt.txt",
+                },
+            });
+            const env = compose.services?.rollups_node?.environment ?? {};
+
+            expect(env).toHaveProperty(
+                "CARTESI_AUTH_MNEMONIC",
+                "test test test test test test test test test test test junk",
+            );
+            expect(env).not.toHaveProperty("CARTESI_PRT_AUTH_MNEMONIC");
+        });
+
         it("should copy nothing when the host names no key file", () => {
             const compose = buildNodeCompose({
                 ...baseOptions,
