@@ -1,15 +1,8 @@
 import chalk from "chalk";
 import fs from "node:fs";
 import path from "node:path";
-import {
-    type Address,
-    type Hex,
-    isAddressEqual,
-    isHex,
-    parseEther,
-} from "viem";
+import { type Address, type Hex, isAddressEqual, isHex } from "viem";
 import { privateKeyToAccount } from "viem/accounts";
-import { DEVNET_MNEMONIC } from "./compose/node.js";
 import {
     type CrisiumSettings,
     InvalidPrtConfigError,
@@ -18,23 +11,10 @@ import {
     type PrtOptions,
 } from "./config.js";
 import { prtNodeTable } from "./config/toml/prt.js";
-import {
-    DEFAULT_SENDER_INDEX,
-    DEVNET_ACCOUNTS,
-    findMnemonicAccountIndex,
-    getDevnetAccount,
-} from "./wallet.js";
-
-/**
- * The PRT pool: devnet accounts a [prt.nodes.<label>] entry gets when it names none, in file
- * order. They come after the accounts anvil funds (0 to 9), which the node, the CLI and the
- * developer use, so a pool account shares nonces with nothing else.
- */
-export const PRT_POOL_START = 20;
-export const PRT_POOL_SIZE = 10;
-
-/** What `cartesi run` gives each pool account: what anvil gives its own accounts. */
-export const PRT_FUNDING = parseEther("10000");
+import { findDevnetAccountIndex, getDevnetAccount } from "./devnet/accounts.js";
+import { PRT_POOL_SIZE, PRT_POOL_START } from "./devnet/constants.js";
+import { fundDevnetAccounts } from "./devnet/funding.js";
+import { DEFAULT_SENDER_INDEX } from "./wallet.js";
 
 /**
  * Devnet accounts the node signs with: the claimer (`CARTESI_AUTH_MNEMONIC_ACCOUNT_INDEX`,
@@ -93,15 +73,8 @@ export type ResolvedPrt = {
 const isPoolIndex = (index: number) =>
     index >= PRT_POOL_START && index < PRT_POOL_START + PRT_POOL_SIZE;
 
-const devnetIndexOf = (address: Address): number | undefined =>
-    findMnemonicAccountIndex({
-        address,
-        max: DEVNET_ACCOUNTS,
-        mnemonic: DEVNET_MNEMONIC,
-    });
-
 const sourceOf = (address: Address): PrtNodeSource => {
-    const index = devnetIndexOf(address);
+    const index = findDevnetAccountIndex(address);
     if (index === undefined) {
         return { kind: "external" };
     }
@@ -167,7 +140,7 @@ const resolveKeyFile = (
 ): { address: Address; source: PrtNodeSource } => {
     const file = node.privateKeyFile as string;
     const { address } = privateKeyToAccount(readKeyFile(file, where));
-    const devnetIndex = devnetIndexOf(address);
+    const devnetIndex = findDevnetAccountIndex(address);
     if (devnetIndex !== undefined) {
         throw new InvalidPrtConfigError(
             `private_key_file "${file}" holds the key of devnet account ${devnetIndex}, which the CLI derives itself. Drop the file, or set the address instead`,
@@ -440,10 +413,7 @@ export const checkPrtNodes = async (
             continue;
         }
         if (node.source.kind === "pool") {
-            await client.setBalance({
-                address: node.address,
-                value: PRT_FUNDING,
-            });
+            await fundDevnetAccounts(client, [node.address]);
             continue;
         }
         const balance = await client.getBalance({ address: node.address });

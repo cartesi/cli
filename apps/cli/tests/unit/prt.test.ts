@@ -9,9 +9,6 @@ import {
     checkPrtNodes,
     describePrtNode,
     describeReference,
-    PRT_FUNDING,
-    PRT_POOL_SIZE,
-    PRT_POOL_START,
     type PrtClient,
     readerModeChanged,
     readKeyFile,
@@ -19,7 +16,12 @@ import {
     resolvePrtNodes,
     sentriesOf,
 } from "../../src/prt";
-import { getDevnetAccount } from "../../src/wallet";
+import { getDevnetAccount } from "../../src/devnet/accounts";
+import {
+    DEVNET_FUNDING,
+    PRT_POOL_SIZE,
+    PRT_POOL_START,
+} from "../../src/devnet/constants";
 import { DEVNET_GUARDIAN } from "../../src/withdrawal";
 
 const devnet = (index: number) => getDevnetAccount(index).address;
@@ -451,7 +453,7 @@ describe("with a reference entry", () => {
 
         await checkPrtNodes(client, resolve({ blue: validator() }));
 
-        expect(calls).toEqual([{ address: devnet(20), value: PRT_FUNDING }]);
+        expect(calls).toEqual([{ address: devnet(20), value: DEVNET_FUNDING }]);
     });
 
     it("should describe a validator without a sentry ID", () => {
@@ -613,12 +615,12 @@ describe("checkPrtNodes", () => {
 
         await checkPrtNodes(client, prt);
 
-        expect(PRT_FUNDING).toBe(10_000n * 10n ** 18n);
+        expect(DEVNET_FUNDING).toBe(10_000n * 10n ** 18n);
         expect(calls).toEqual([
             {
                 method: "setBalance",
                 address: devnet(20),
-                value: PRT_FUNDING,
+                value: DEVNET_FUNDING,
             },
             { method: "getBalance", address: devnet(2) },
         ]);

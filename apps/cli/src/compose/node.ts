@@ -7,14 +7,9 @@ import {
     selfHostedApplicationFactoryAddress,
 } from "../contracts.js";
 import type { ComposeFile, Config, Service } from "../types/compose.js";
+import { DEVNET_MNEMONIC } from "../devnet/constants.js";
 import { DEFAULT_HEALTHCHECK, escapeComposeValue } from "./common.js";
 import { type FileSecret, fileSecret, secretInitService } from "./secrets.js";
-
-/**
- * Mnemonic of the devnet test accounts, used by the node to sign transactions
- */
-export const DEVNET_MNEMONIC =
-    "test test test test test test test test test test test junk";
 
 export type ServiceOptions = {
     cpus?: number;

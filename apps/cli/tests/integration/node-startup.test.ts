@@ -6,7 +6,7 @@ import os from "node:os";
 import path from "node:path";
 import { toHex } from "viem";
 import { mnemonicToAccount } from "viem/accounts";
-import { DEVNET_MNEMONIC } from "../../src/compose/node.js";
+import { DEVNET_MNEMONIC } from "../../src/devnet/constants.js";
 import { execNodeCommand } from "../../src/exec/node-container.js";
 import {
     startEnvironment,

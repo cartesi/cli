@@ -9,7 +9,7 @@ import {
     getDaveConsensus,
     getLastAcceptedEpoch,
 } from "../../../src/exec/rollups";
-import { PRT_FUNDING } from "../../../src/prt";
+import { DEVNET_FUNDING } from "../../../src/devnet/constants";
 import { TEST_SDK } from "../config";
 import {
     type AnvilClient,
@@ -63,7 +63,7 @@ const sentryLogs = async () => {
             projectName,
             "logs",
             "--tail",
-            "40",
+            "30",
             ...sentryServices,
         ],
         { all: true, reject: false },
@@ -205,8 +205,10 @@ sentry = true
                 const balance = await anvil.getBalance({
                     address: devnetAccount(index),
                 });
-                expect(balance).toBeGreaterThan(PRT_FUNDING - parseEther("1"));
-                expect(balance).toBeLessThanOrEqual(PRT_FUNDING);
+                expect(balance).toBeGreaterThan(
+                    DEVNET_FUNDING - parseEther("1"),
+                );
+                expect(balance).toBeLessThanOrEqual(DEVNET_FUNDING);
             }
         },
         TIMEOUT,
