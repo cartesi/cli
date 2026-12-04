@@ -16,6 +16,7 @@ import {
     getProjectName,
 } from "../base.js";
 import { nodePrtAuthVariables } from "../compose/node.js";
+import { fundDevnetAccounts } from "../devnet/funding.js";
 import {
     DEFAULT_SDK_VERSION,
     PREFERRED_PORT,
@@ -43,6 +44,7 @@ import {
     runnableNodes,
     sentriesOf,
 } from "../prt.js";
+import { cliAccountsToFund } from "../signers.js";
 import type { ForkConfig } from "../types/chain.js";
 import { assertForkConfig } from "../validations.js";
 import { connect } from "../wallet.js";
@@ -285,6 +287,25 @@ const reportPrtWarnings = (options: {
                 "with --claim-staging-period 0 a staged claim is accepted at once, so the sentries have no effect",
         });
     }
+};
+
+/**
+ * Funds the devnet accounts the CLI signs with on this run, once anvil is up
+ * and before anything sends from them. Only accounts of the CLI pool: setting
+ * the balance of any other would overwrite the developer's.
+ */
+const fundCliAccounts = async (environment: EnvironmentOptions) => {
+    const client = await connect({
+        rpcUrl: `${host}:${environment.port}/anvil`,
+    });
+    await fundDevnetAccounts(
+        client,
+        cliAccountsToFund({
+            claim: environment.claimSubmission ?? true,
+            prt: environment.prt ?? false,
+            services: environment.services ?? [],
+        }),
+    );
 };
 
 /**
@@ -674,6 +695,9 @@ export const run = async (options: RunOptions = {}): Promise<RunResult> => {
         renderer: listrRenderer(progress),
         services,
     });
+
+    // with or without a deploy, the node and the services sign from these
+    await fundCliAccounts(environment);
 
     // deploy the application built at .cartesi/image, if there is one
     if (deployOnStart) {

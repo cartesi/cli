@@ -216,16 +216,21 @@ describe("Compose node service", () => {
 
             const env = compose.services?.rollups_node?.environment ?? {};
 
-            expect(Object.keys(env)).toHaveLength(12);
+            expect(Object.keys(env)).toHaveLength(13);
 
             expect(env).toHaveProperty(
                 "CARTESI_AUTH_MNEMONIC",
                 "test test test test test test test test test test test junk",
             );
 
+            // devnet accounts 30 and 31, so accounts 0 to 9 are the developer's
             expect(env).toHaveProperty(
                 "CARTESI_AUTH_MNEMONIC_ACCOUNT_INDEX",
-                "0",
+                "30",
+            );
+            expect(env).toHaveProperty(
+                "CARTESI_PRT_AUTH_MNEMONIC_ACCOUNT_INDEX",
+                "31",
             );
             expect(env).toHaveProperty(
                 "CARTESI_BLOCKCHAIN_DEFAULT_BLOCK",
@@ -389,6 +394,74 @@ describe("Compose node service", () => {
                 "/tmp/snapshots",
             );
             expect(env).not.toHaveProperty("NOT_ALLOWED");
+        });
+
+        // the node's own defaults are accounts 0 and 6 of the mnemonic
+        it("should keep the node's own account indexes with the host's mnemonic", () => {
+            const compose = buildNodeCompose({
+                ...baseOptions,
+                cartesiEnvironmentVariables: {
+                    CARTESI_AUTH_MNEMONIC: "my own mnemonic",
+                    CARTESI_PRT_AUTH_MNEMONIC: "my own mnemonic",
+                },
+            });
+            const env = compose.services?.rollups_node?.environment ?? {};
+
+            expect(env).toHaveProperty(
+                "CARTESI_AUTH_MNEMONIC",
+                "my own mnemonic",
+            );
+            expect(env).not.toHaveProperty(
+                "CARTESI_AUTH_MNEMONIC_ACCOUNT_INDEX",
+            );
+            expect(env).not.toHaveProperty(
+                "CARTESI_PRT_AUTH_MNEMONIC_ACCOUNT_INDEX",
+            );
+        });
+
+        it("should keep the node's own account indexes with a custom mnemonic", () => {
+            const compose = buildNodeCompose({
+                ...baseOptions,
+                mnemonic: "custom mnemonic",
+            });
+            const env = compose.services?.rollups_node?.environment ?? {};
+
+            expect(env).not.toHaveProperty(
+                "CARTESI_AUTH_MNEMONIC_ACCOUNT_INDEX",
+            );
+            expect(env).not.toHaveProperty(
+                "CARTESI_PRT_AUTH_MNEMONIC_ACCOUNT_INDEX",
+            );
+        });
+
+        it("should sign PRT with devnet account 31 when only the claimer is the host's", () => {
+            const compose = buildNodeCompose({
+                ...baseOptions,
+                cartesiEnvironmentVariables: {
+                    CARTESI_AUTH_MNEMONIC: "my own mnemonic",
+                },
+            });
+            const env = compose.services?.rollups_node?.environment ?? {};
+
+            expect(env).not.toHaveProperty(
+                "CARTESI_AUTH_MNEMONIC_ACCOUNT_INDEX",
+            );
+            expect(env).toHaveProperty(
+                "CARTESI_PRT_AUTH_MNEMONIC_ACCOUNT_INDEX",
+                "31",
+            );
+        });
+
+        it("should have no PRT account index in reader mode", () => {
+            const compose = buildNodeCompose({
+                ...baseOptions,
+                claimSubmission: false,
+            });
+            const env = compose.services?.rollups_node?.environment ?? {};
+
+            expect(env).not.toHaveProperty(
+                "CARTESI_PRT_AUTH_MNEMONIC_ACCOUNT_INDEX",
+            );
         });
 
         it("should override default env vars with allowed-cartesi-environment-variables that are provided", () => {

@@ -12,17 +12,15 @@ import {
 } from "./config.js";
 import { prtNodeTable } from "./config/toml/prt.js";
 import { findDevnetAccountIndex, getDevnetAccount } from "./devnet/accounts.js";
-import { PRT_POOL_SIZE, PRT_POOL_START } from "./devnet/constants.js";
+import {
+    CLI_POOL_SIZE,
+    CLI_POOL_START,
+    isCliPoolIndex,
+    PRT_POOL_SIZE,
+    PRT_POOL_START,
+} from "./devnet/constants.js";
 import { fundDevnetAccounts } from "./devnet/funding.js";
 import { DEFAULT_SENDER_INDEX } from "./wallet.js";
-
-/**
- * Devnet accounts the node signs with: the claimer (`CARTESI_AUTH_MNEMONIC_ACCOUNT_INDEX`,
- * set by the CLI) and the PRT submitter (the node's `CARTESI_PRT_AUTH_MNEMONIC_ACCOUNT_INDEX`
- * default), which the node has only when it claims (the reference entry's `claim`).
- */
-const NODE_CLAIMER_INDEX = 0;
-const NODE_PRT_INDEX = 6;
 
 /** Where an entry's address came from. */
 export type PrtNodeSource =
@@ -141,6 +139,12 @@ const resolveKeyFile = (
     const file = node.privateKeyFile as string;
     const { address } = privateKeyToAccount(readKeyFile(file, where));
     const devnetIndex = findDevnetAccountIndex(address);
+    if (devnetIndex !== undefined && isCliPoolIndex(devnetIndex)) {
+        throw new InvalidPrtConfigError(
+            `private_key_file "${file}" holds the key of devnet account ${devnetIndex}, which the CLI keeps for its own signers (devnet accounts ${CLI_POOL_START} to ${CLI_POOL_START + CLI_POOL_SIZE - 1}). Use another key`,
+            where,
+        );
+    }
     if (devnetIndex !== undefined) {
         throw new InvalidPrtConfigError(
             `private_key_file "${file}" holds the key of devnet account ${devnetIndex}, which the CLI derives itself. Drop the file, or set the address instead`,
@@ -299,15 +303,9 @@ export const resolvePrtNodes = (
         }
         const where = prtNodeTable(node.label);
         if (node.source.kind === "devnet") {
-            if (node.source.index === NODE_CLAIMER_INDEX) {
+            if (isCliPoolIndex(node.source.index)) {
                 throw new InvalidPrtConfigError(
-                    `devnet account ${NODE_CLAIMER_INDEX} signs the node's claims, so it can't also run ${where}`,
-                    where,
-                );
-            }
-            if (reference.claim && node.source.index === NODE_PRT_INDEX) {
-                throw new InvalidPrtConfigError(
-                    `devnet account ${NODE_PRT_INDEX} signs the node's PRT transactions, so it can't also run ${where}`,
+                    `devnet account ${node.source.index} is kept for the CLI's own signers (devnet accounts ${CLI_POOL_START} to ${CLI_POOL_START + CLI_POOL_SIZE - 1}), so it can't run ${where}`,
                     where,
                 );
             }

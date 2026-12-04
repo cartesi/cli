@@ -9,9 +9,9 @@ export const DEVNET_MNEMONIC =
 
 /**
  * How many accounts the CLI derives from the devnet mnemonic: the 10 anvil funds and
- * unlocks, and the ones after them, up to the PRT pool's last.
+ * unlocks, and the ones after them, up to the CLI pool's last.
  */
-export const DEVNET_ACCOUNTS = 30;
+export const DEVNET_ACCOUNTS = 50;
 
 /**
  * The PRT pool: devnet accounts a [prt.nodes.<label>] entry gets when it names none, in file
@@ -20,6 +20,24 @@ export const DEVNET_ACCOUNTS = 30;
  */
 export const PRT_POOL_START = 20;
 export const PRT_POOL_SIZE = 10;
+
+/**
+ * The CLI pool: devnet accounts the CLI signs with by default, one per role. They come after
+ * the PRT pool, so accounts 0 to 9, which anvil funds and the developer uses, share nonces
+ * and balances with none of them. The CLI funds them itself.
+ */
+export const CLI_POOL_START = 30;
+export const CLI_POOL_SIZE = 20;
+
+/** The rollups-node: deploys, claims, and pays the gas of withdraw and refund. */
+export const NODE_SIGNER_INDEX = 30;
+
+/** The rollups-node's PRT signer, while the node claims. */
+export const NODE_PRT_SIGNER_INDEX = 31;
+
+/** Whether a devnet account belongs to the CLI pool. */
+export const isCliPoolIndex = (index: number): boolean =>
+    index >= CLI_POOL_START && index < CLI_POOL_START + CLI_POOL_SIZE;
 
 /** What the CLI gives an account it funds: what anvil gives its own accounts, 10 000 ETH. */
 export const DEVNET_FUNDING = 10_000n * 10n ** 18n;

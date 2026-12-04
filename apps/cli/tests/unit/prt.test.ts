@@ -285,6 +285,20 @@ describe("resolvePrtNodes", () => {
             );
         });
 
+        // setting the address instead would hit the CLI pool's own rejection
+        it("should fail for the key of a devnet account of the CLI pool", () => {
+            const file = keyFile(getDevnetAccount(35).privateKey);
+
+            expect(() =>
+                resolve({ mine: sling({ privateKeyFile: file }) }),
+            ).toThrowError(
+                new InvalidPrtConfigError(
+                    `private_key_file "${file}" holds the key of devnet account 35, which the CLI keeps for its own signers (devnet accounts 30 to 49). Use another key`,
+                    "[prt.nodes.mine]",
+                ),
+            );
+        });
+
         // a key file's address is known only after reading it
         it("should fail when a key file repeats the address of another entry", () => {
             expect(() =>
@@ -315,19 +329,32 @@ describe("resolvePrtNodes", () => {
 
     // a node the CLI runs sends transactions of its own
     describe("on an account the node or the CLI sends from", () => {
-        it.each([
-            [
-                0,
-                "devnet account 0 signs the node's claims, so it can't also run [prt.nodes.a]",
-            ],
-            [
-                6,
-                "devnet account 6 signs the node's PRT transactions, so it can't also run [prt.nodes.a]",
-            ],
-        ])("should fail for devnet account %i", (index, reason) => {
-            expect(() =>
-                resolve({ a: sling({ address: devnet(index) }) }),
-            ).toThrowError(new InvalidPrtConfigError(reason, "[prt.nodes.a]"));
+        it.each([30, 31, 40, 49])(
+            "should fail for devnet account %i, of the CLI pool",
+            (index) => {
+                expect(() =>
+                    resolve({ a: sling({ address: devnet(index) }) }),
+                ).toThrowError(
+                    new InvalidPrtConfigError(
+                        `devnet account ${index} is kept for the CLI's own signers (devnet accounts 30 to 49), so it can't run [prt.nodes.a]`,
+                        "[prt.nodes.a]",
+                    ),
+                );
+            },
+        );
+
+        // the node no longer signs with the accounts anvil funds
+        it.each([0, 6])("should run on devnet account %i", (index) => {
+            expect(
+                resolve({ a: sling({ address: devnet(index) }) }).nodes[0]
+                    .address,
+            ).toBe(devnet(index));
+        });
+
+        it("should appoint an account of the CLI pool it doesn't run", () => {
+            expect(resolve({ a: appointed(devnet(30)) }).nodes[0].address).toBe(
+                devnet(30),
+            );
         });
 
         it("should warn for the default sender of send and deposit", () => {
@@ -416,29 +443,15 @@ describe("with a reference entry", () => {
         ]);
     });
 
-    // the node has a PRT signer only when it claims
-    it("should free devnet account 6 when the reference node reads", () => {
-        expect(
-            resolve({
-                reference: reference(false),
-                blue: validator({ address: devnet(6) }),
-            }).warnings,
-        ).toEqual([]);
-        expect(() =>
-            resolve({ a: sling({ address: devnet(6) }) }),
-        ).toThrowError(
-            "devnet account 6 signs the node's PRT transactions, so it can't also run [prt.nodes.a]",
-        );
-    });
-
-    it("should still reserve devnet account 0 for the node", () => {
+    // the CLI keeps its pool whatever the reference node does
+    it("should keep the CLI pool when the reference node reads", () => {
         expect(() =>
             resolve({
                 reference: reference(false),
-                blue: validator({ address: devnet(0) }),
+                blue: validator({ address: devnet(31) }),
             }),
         ).toThrowError(
-            "devnet account 0 signs the node's claims, so it can't also run [prt.nodes.blue]",
+            "devnet account 31 is kept for the CLI's own signers (devnet accounts 30 to 49), so it can't run [prt.nodes.blue]",
         );
     });
 
