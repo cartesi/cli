@@ -1,6 +1,9 @@
 import type { Address } from "viem";
+import { BUNDLER_FUNDER_SERVICE } from "./compose/bundler.js";
 import { getDevnetAccount } from "./devnet/accounts.js";
 import {
+    BUNDLER_EXECUTOR_INDEXES,
+    BUNDLER_UTILITY_INDEX,
     GUARDIAN_INDEX,
     NODE_PRT_SIGNER_INDEX,
     NODE_SIGNER_INDEX,
@@ -28,6 +31,11 @@ export type CliRole = {
     when?: string;
     /** whether a run with these settings uses the role */
     uses: (run: RunRoles) => boolean;
+    /**
+     * the compose service that funds the role's accounts before its own service starts, if
+     * any; `cartesi run` funds the accounts of the other roles
+     */
+    funder?: string;
 };
 
 /**
@@ -55,10 +63,20 @@ export const CLI_ROLES: readonly CliRole[] = [
         indexes: [GUARDIAN_INDEX],
         uses: ({ defaultGuardian }) => defaultGuardian,
     },
+    {
+        id: "bundler",
+        description: "bundler utility and executor keys",
+        indexes: [BUNDLER_UTILITY_INDEX, ...BUNDLER_EXECUTOR_INDEXES],
+        when: "--services bundler",
+        uses: ({ services }) => services.includes("bundler"),
+        funder: BUNDLER_FUNDER_SERVICE,
+    },
 ];
 
-/** The devnet accounts of the roles a run uses, which `cartesi run` funds. */
+/** The devnet accounts `cartesi run` funds: those of the roles it uses, but no funder funds. */
 export const cliAccountsToFund = (run: RunRoles): Address[] =>
-    CLI_ROLES.filter((role) => role.uses(run)).flatMap(({ indexes }) =>
+    CLI_ROLES.filter(
+        (role) => role.uses(run) && role.funder === undefined,
+    ).flatMap(({ indexes }) =>
         indexes.map((index) => getDevnetAccount(index).address),
     );

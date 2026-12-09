@@ -46,4 +46,15 @@ describe("cliAccountsToFund", () => {
     it("should fund the guardian while it is the CLI's", () => {
         expect(cliAccountsToFund(run)).toEqual([devnet(30), devnet(32)]);
     });
+
+    // the bundler's funder service funds them, since the bundler needs ETH to start
+    it("should leave the bundler's accounts to its funder service", () => {
+        expect(
+            cliAccountsToFund({
+                ...run,
+                defaultGuardian: false,
+                services: ["bundler"],
+            }),
+        ).toEqual([devnet(30)]);
+    });
 });

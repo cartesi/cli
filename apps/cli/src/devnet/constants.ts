@@ -38,6 +38,12 @@ export const NODE_PRT_SIGNER_INDEX = 31;
 /** The default guardian of the emergency withdrawal, which can foreclose the application. */
 export const GUARDIAN_INDEX = 32;
 
+/** The bundler's utility account, which deploys its simulation contracts when it starts. */
+export const BUNDLER_UTILITY_INDEX = 34;
+
+/** The bundler's executors, which submit the user operations. */
+export const BUNDLER_EXECUTOR_INDEXES = [35, 36, 37, 38, 39] as const;
+
 /** Whether a devnet account belongs to the CLI pool. */
 export const isCliPoolIndex = (index: number): boolean =>
     index >= CLI_POOL_START && index < CLI_POOL_START + CLI_POOL_SIZE;
