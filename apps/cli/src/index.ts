@@ -1,5 +1,6 @@
 import { Command } from "@commander-js/extra-typings";
 import pkg from "../package.json" with { type: "json" };
+import { createAccountsCommand } from "./commands/accounts.js";
 import { createAddressBookCommand } from "./commands/address-book.js";
 import { createBuildCommand } from "./commands/build.js";
 import { createCleanCommand } from "./commands/clean.js";
@@ -31,6 +32,7 @@ const program = new Command()
     .name("cartesi")
     .version(pkg.version)
     .addHelpText("before", splash)
+    .addCommand(createAccountsCommand())
     .addCommand(createAddressBookCommand())
     .addCommand(createBuildCommand())
     .addCommand(createCleanCommand())

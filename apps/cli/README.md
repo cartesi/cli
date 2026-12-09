@@ -49,8 +49,8 @@ await depositErc20({ amount: "1.5" });
 await node.stop();
 ```
 
-The following functions are available: `addressBook`, `build`, `clean`,
-`create`, `depositErc20`, `depositErc721`, `depositErc1155`,
+The following functions are available: `accounts`, `addressBook`, `build`,
+`clean`, `create`, `depositErc20`, `depositErc721`, `depositErc1155`,
 `depositErc1155Batch`, `depositEther`, `doctor`, `foreclose`, `hash`, `logs`,
 `refund`, `run`, `send`, `shell`, `status` and `withdraw`.
 
@@ -68,6 +68,10 @@ A few things to keep in mind:
     application after a rebuild;
 -   `send` and the `deposit*` functions resolve the application address, the
     sender and the RPC URL from the running project, and never prompt for them.
+    Without `from`, they send from devnet account 40, which they fund with ETH
+    and, for a deposit of the devnet test tokens, the units it lacks;
+-   `accounts` lists the accounts the CLI signs with and funds, and where each
+    comes from, without a running environment.
     Amounts are given in the base unit of the asset as a `bigint`, or in its
     display unit as a string (`"1.5"`). A deposit that cannot be made throws a
     `DepositError` (`InsufficientBalanceError`, `InvalidAmountError` or

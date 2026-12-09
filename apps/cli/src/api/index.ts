@@ -1,3 +1,4 @@
+export * from "./accounts.js";
 export * from "./address-book.js";
 export * from "./build.js";
 export * from "./clean.js";
