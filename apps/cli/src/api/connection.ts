@@ -11,8 +11,9 @@ export type ConnectionOptions = {
     application?: Address;
 
     /**
-     * Address of the transaction sender, which is impersonated.
-     * @default the first account of the devnet
+     * Address of the transaction sender. The CLI signs for devnet account 40; any other
+     * sender must be an account the RPC signs for, such as the devnet's accounts 0 to 9.
+     * @default devnet account 40, which the CLI funds and signs for
      */
     from?: Address;
 
@@ -81,11 +82,9 @@ export const resolveConnection = async (
             rpcUrl: options.rpcUrl,
         }));
 
-    // the transaction sender, impersonated. Checksummed, as the addresses read
-    // from the chain are, for the deposits to compare them
-    const from = options.from
-        ? getAddress(options.from)
-        : await getDefaultSender(client);
+    // the transaction sender. Checksummed, as the addresses read from the chain
+    // are, for the deposits to compare them
+    const from = options.from ? getAddress(options.from) : getDefaultSender();
 
     return { application, client, from, projectName };
 };

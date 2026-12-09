@@ -17,6 +17,8 @@ import { mnemonicToAccount } from "viem/accounts";
 import { anvil } from "viem/chains";
 import { getProjectName } from "./base.js";
 import { PREFERRED_PORT } from "./config.js";
+import { getDevnetAccount } from "./devnet/accounts.js";
+import { SENDER_INDEX } from "./devnet/constants.js";
 import { getProjectPort } from "./exec/rollups.js";
 
 // the type is explicit because the one inferred by defineChain cannot be named
@@ -112,25 +114,9 @@ export const findMnemonicAccountIndex = (options: {
 };
 
 /**
- * Index of the devnet account that sends inputs and deposits when no `--from`
- * is given. The node signs its claims with account 0 and the CLI uses account
- * 1 as the guardian, so a sender of its own shares no nonces with either.
+ * The account that sends inputs and deposits when no `--from` is given: devnet account 40,
+ * of the CLI pool, which the CLI signs for and funds itself. Accounts 0 to 9 stay the
+ * developer's, so a sender of the CLI's shares no nonces with them.
  */
-export const DEFAULT_SENDER_INDEX = 8;
-
-/**
- * Returns the default sender among the accounts the RPC exposes.
- * @throws if the RPC exposes too few accounts
- */
-export const getDefaultSender = async (client: {
-    getAddresses: () => Promise<readonly Address[]>;
-}): Promise<Address> => {
-    const addresses = await client.getAddresses();
-    const sender = addresses[DEFAULT_SENDER_INDEX];
-    if (sender === undefined) {
-        throw new Error(
-            `The RPC exposes ${addresses.length} accounts, so there is no devnet account ${DEFAULT_SENDER_INDEX} to send from; pass --from to choose the sender`,
-        );
-    }
-    return sender;
-};
+export const getDefaultSender = (): Address =>
+    getDevnetAccount(SENDER_INDEX).address;

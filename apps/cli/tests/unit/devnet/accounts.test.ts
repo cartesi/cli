@@ -58,6 +58,11 @@ describe("getDevnetSigner", () => {
         expect(signer.address).toBe(getDevnetAccount(5).address);
         expect(signer.type).toBe("local");
     });
+
+    // two transactions sent at once would otherwise read the same nonce
+    it("should track the nonces of the transactions it signs", () => {
+        expect(getDevnetSigner(5).nonceManager).toBeDefined();
+    });
 });
 
 describe("findDevnetAccountIndex", () => {

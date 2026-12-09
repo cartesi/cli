@@ -357,12 +357,11 @@ describe("resolvePrtNodes", () => {
             );
         });
 
-        it("should warn for the default sender of send and deposit", () => {
+        // send and deposit default to devnet account 40, which no node can run
+        it("should not warn for devnet account 8, which the CLI no longer sends from", () => {
             const { warnings } = resolve({ a: sling({ address: devnet(8) }) });
 
-            expect(warnings).toEqual([
-                "[prt.nodes.a] is devnet account 8, the default sender of cartesi send and deposit, so their transactions may collide",
-            ]);
+            expect(warnings).toEqual([]);
         });
 
         it("should warn for the guardian, devnet or not", () => {

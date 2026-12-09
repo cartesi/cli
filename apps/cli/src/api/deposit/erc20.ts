@@ -1,12 +1,20 @@
 import chalk from "chalk";
-import { type Address, erc20Abi, formatUnits, getAddress } from "viem";
+import {
+    type Address,
+    erc20Abi,
+    formatUnits,
+    getAddress,
+    isAddressEqual,
+} from "viem";
 import {
     erc20PortalAbi,
     erc20PortalAddress,
+    testFungibleTokenAbi,
     testFungibleTokenAddress,
 } from "../../contracts.js";
 import type { DevnetClient } from "../../wallet.js";
 import { resolveConnection } from "../connection.js";
+import { prepareSender } from "../sender.js";
 import {
     type Amount,
     type DepositOptions,
@@ -79,11 +87,17 @@ export const depositErc20 = async (
 ): Promise<DepositErc20Result> => {
     const { execLayerData = "0x", token: address = testFungibleTokenAddress } =
         options;
-    const { application, client, from } = await resolveConnection(options);
+    const connection = await resolveConnection(options);
+    const { application, client, from } = connection;
+    const { account, cliSender } = await prepareSender(connection);
 
     const token = await readErc20Token(client, getAddress(address));
     const { decimals, symbol } = token;
     const amount = parseAmount(options.amount, decimals);
+
+    // for messages
+    const amountLabel = `${chalk.cyan(formatUnits(amount, decimals))} ${symbol}`;
+    const progress = depositSpinner(options);
 
     // check balance
     const balance = await client.readContract({
@@ -93,7 +107,27 @@ export const depositErc20 = async (
         args: [from],
     });
     if (balance < amount) {
-        throw new InsufficientBalanceError();
+        // the CLI's sender mints what it lacks of the test token
+        if (
+            !cliSender ||
+            !isAddressEqual(token.address, testFungibleTokenAddress)
+        ) {
+            throw new InsufficientBalanceError();
+        }
+        const shortfall = amount - balance;
+        const shortfallLabel = `${chalk.cyan(formatUnits(shortfall, decimals))} ${symbol}`;
+        progress.start(`Minting ${shortfallLabel}...`);
+        const { request } = await client.simulateContract({
+            abi: testFungibleTokenAbi,
+            account,
+            address: token.address,
+            functionName: "mint",
+            args: [shortfall],
+        });
+        await client.waitForTransactionReceipt({
+            hash: await client.writeContract(request),
+        });
+        progress.succeed(`Minted ${shortfallLabel}`);
     }
 
     // check allowance
@@ -104,17 +138,13 @@ export const depositErc20 = async (
         args: [from, erc20PortalAddress],
     });
 
-    // for messages
-    const amountLabel = `${chalk.cyan(formatUnits(amount, decimals))} ${symbol}`;
-    const progress = depositSpinner(options);
-
     // approve if needed
     let approvalTransactionHash: `0x${string}` | undefined;
     if (allowance < amount) {
         progress.start(`Approving ${amountLabel}...`);
         const { request } = await client.simulateContract({
             abi: erc20Abi,
-            account: from,
+            account,
             address: token.address,
             functionName: "approve",
             args: [erc20PortalAddress, amount],
@@ -129,7 +159,7 @@ export const depositErc20 = async (
     // simulate deposit call
     const { request } = await client.simulateContract({
         abi: erc20PortalAbi,
-        account: from,
+        account,
         address: erc20PortalAddress,
         functionName: "depositErc20Tokens",
         args: [token.address, application, amount, execLayerData],

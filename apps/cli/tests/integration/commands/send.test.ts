@@ -6,7 +6,10 @@ import path from "node:path";
 import {
     type Address,
     decodeFunctionData,
+    erc20Abi,
+    erc721Abi,
     numberToHex,
+    parseEther,
     zeroAddress,
     zeroHash,
 } from "viem";
@@ -16,6 +19,10 @@ import {
     inputsAbi,
     selfHostedApplicationFactoryAbi,
     selfHostedApplicationFactoryAddress,
+    testFungibleTokenAddress,
+    testMultiTokenAbi,
+    testMultiTokenAddress,
+    testNonFungibleTokenAddress,
 } from "../../../src/contracts";
 import {
     startEnvironment,
@@ -125,11 +132,11 @@ describe("send", () => {
         return input[2];
     };
 
-    // the node signs its claims with account 0, so inputs must not come from it
-    it("should send from devnet account 8 by default", async () => {
+    // a CLI pool account, so inputs share no nonces with the developer's accounts 0 to 9
+    it("should send from devnet account 40 by default", async () => {
         const application = await createApplication(1);
 
-        expect(await sendInput(application)).toBe(devnetAccount(8));
+        expect(await sendInput(application)).toBe(devnetAccount(40));
     });
 
     it("should send from the --from account", async () => {
@@ -138,5 +145,89 @@ describe("send", () => {
         expect(await sendInput(application, ["--from", devnetAccount(2)])).toBe(
             devnetAccount(2),
         );
+    });
+
+    // devnet account 40 starts with no ETH and no test tokens: the CLI funds it and mints
+    // what each deposit needs
+    describe("deposit from devnet account 40", () => {
+        const deposit = async (application: Address, args: string[]) => {
+            const { all, exitCode } = await runCli(
+                { appDir: directory, projectName },
+                ["deposit", ...args, "--application", application],
+            );
+            expect(exitCode, all).toBe(0);
+        };
+
+        it("should deposit ether", async () => {
+            const application = await createApplication(10);
+            await deposit(application, ["ether", "1"]);
+
+            const anvil = await createAnvilClient(projectName);
+            expect(await anvil.getBalance({ address: application })).toBe(
+                parseEther("1"),
+            );
+        });
+
+        it("should mint and deposit the test ERC-20", async () => {
+            const application = await createApplication(11);
+            await deposit(application, [
+                "erc20",
+                "100",
+                "--token",
+                testFungibleTokenAddress,
+            ]);
+
+            const anvil = await createAnvilClient(projectName);
+            expect(
+                await anvil.readContract({
+                    abi: erc20Abi,
+                    address: testFungibleTokenAddress,
+                    args: [application],
+                    functionName: "balanceOf",
+                }),
+            ).toBe(parseEther("100"));
+        });
+
+        it("should mint and deposit the test ERC-721", async () => {
+            const application = await createApplication(12);
+            await deposit(application, [
+                "erc721",
+                "4242",
+                "--token",
+                testNonFungibleTokenAddress,
+            ]);
+
+            const anvil = await createAnvilClient(projectName);
+            expect(
+                await anvil.readContract({
+                    abi: erc721Abi,
+                    address: testNonFungibleTokenAddress,
+                    args: [4242n],
+                    functionName: "ownerOf",
+                }),
+            ).toBe(application);
+        });
+
+        it("should mint and deposit an ERC-1155 batch that repeats a token", async () => {
+            const application = await createApplication(13);
+            await deposit(application, [
+                "erc1155-batch",
+                "7,8,7",
+                "2,1,3",
+                "--token",
+                testMultiTokenAddress,
+            ]);
+
+            const anvil = await createAnvilClient(projectName);
+            const balance = (id: bigint) =>
+                anvil.readContract({
+                    abi: testMultiTokenAbi,
+                    address: testMultiTokenAddress,
+                    args: [application, id],
+                    functionName: "balanceOf",
+                });
+            expect(await balance(7n)).toBe(5n);
+            expect(await balance(8n)).toBe(1n);
+        });
     });
 });

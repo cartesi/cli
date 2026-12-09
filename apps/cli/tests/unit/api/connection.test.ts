@@ -1,5 +1,6 @@
 import { describe, expect, it } from "bun:test";
 import { resolveConnection } from "../../../src/api/connection.js";
+import { getDevnetAccount } from "../../../src/devnet/accounts.js";
 import type { DevnetClient } from "../../../src/wallet.js";
 
 // never called, as every address is given
@@ -7,6 +8,7 @@ const client = {} as DevnetClient;
 
 const application = "0x1111111111111111111111111111111111111111";
 const sender = "0x23618e81E3f5cdF7f54C3d65f7FBc0aBf5B21E8f";
+const cliSender = getDevnetAccount(40).address;
 
 describe("api/connection", () => {
     describe("resolveConnection", () => {
@@ -40,5 +42,14 @@ describe("api/connection", () => {
                 }),
             ).rejects.toThrow("is invalid");
         });
+    });
+
+    it("should send from devnet account 40 by default", async () => {
+        const connection = await resolveConnection({
+            application,
+            client,
+            projectName: "test",
+        });
+        expect(connection.from).toBe(cliSender);
     });
 });

@@ -1,6 +1,11 @@
 import { pbkdf2Sync } from "node:crypto";
 import { type Address, type Hex, toHex } from "viem";
-import { type HDAccount, HDKey, hdKeyToAccount } from "viem/accounts";
+import {
+    type HDAccount,
+    HDKey,
+    hdKeyToAccount,
+    nonceManager,
+} from "viem/accounts";
 import { DEVNET_ACCOUNTS, DEVNET_MNEMONIC } from "./constants.js";
 
 /**
@@ -32,7 +37,12 @@ const devnetHdAccount = (index: number): HDAccount => {
     }
     let account = accounts.get(index);
     if (account === undefined) {
-        account = hdKeyToAccount(devnetRoot(), { addressIndex: index });
+        // the CLI signs for it, so the nonce manager hands out the nonces of
+        // transactions sent at once, which the chain would report as the same
+        account = hdKeyToAccount(devnetRoot(), {
+            addressIndex: index,
+            nonceManager,
+        });
         accounts.set(index, account);
     }
     return account;

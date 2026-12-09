@@ -2,6 +2,7 @@ import chalk from "chalk";
 import { formatUnits } from "viem";
 import { etherPortalAbi, etherPortalAddress } from "../../contracts.js";
 import { resolveConnection } from "../connection.js";
+import { prepareSender } from "../sender.js";
 import {
     type Amount,
     type DepositOptions,
@@ -30,10 +31,12 @@ export const depositEther = async (
     options: DepositEtherOptions,
 ): Promise<DepositEtherResult> => {
     const { execLayerData = "0x" } = options;
-    const { application, client, from } = await resolveConnection(options);
+    const connection = await resolveConnection(options);
+    const { application, client, from } = connection;
 
     const { decimals, symbol } = client.chain.nativeCurrency;
     const amount = parseAmount(options.amount, decimals);
+    const { account } = await prepareSender(connection, amount);
 
     // check balance
     const balance = await client.getBalance({ address: from });
@@ -43,7 +46,7 @@ export const depositEther = async (
 
     const { request } = await client.simulateContract({
         abi: etherPortalAbi,
-        account: from,
+        account,
         address: etherPortalAddress,
         args: [application, execLayerData],
         functionName: "depositEther",

@@ -12,6 +12,7 @@ import {
 } from "viem";
 import { inputBoxAbi, inputBoxAddress } from "../contracts.js";
 import { type ConnectionOptions, resolveConnection } from "./connection.js";
+import { prepareSender } from "./sender.js";
 
 /** Encoding of an application input. */
 export type InputEncoding = "abi" | "abi-packed" | "hex" | "string";
@@ -161,12 +162,14 @@ export const send = async (options: SendOptions): Promise<SendResult> => {
         throw new Error("Undefined input payload");
     }
 
-    const { application, client, from } = await resolveConnection(options);
+    const connection = await resolveConnection(options);
+    const { application, client, from } = connection;
+    const { account } = await prepareSender(connection);
 
     const { request } = await client.simulateContract({
         address: inputBoxAddress,
         abi: inputBoxAbi,
-        account: from,
+        account,
         args: [application, payload],
         functionName: "addInput",
     });

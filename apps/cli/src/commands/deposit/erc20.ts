@@ -35,11 +35,9 @@ export const createErc20Command = () => {
             // connect to anvil
             const client = await connect(command.optsWithGlobals());
 
-            // the input sender, impersonated
+            // the input sender
             const account =
-                from && isAddress(from)
-                    ? getAddress(from)
-                    : await getDefaultSender(client);
+                from && isAddress(from) ? getAddress(from) : getDefaultSender();
 
             const tokenAddress = await parseTokenAddress(options.token);
             const token = await readErc20Token(client, tokenAddress);

@@ -38,6 +38,9 @@ export const NODE_PRT_SIGNER_INDEX = 31;
 /** The default guardian of the emergency withdrawal, which can foreclose the application. */
 export const GUARDIAN_INDEX = 32;
 
+/** The default sender of `cartesi send` and `cartesi deposit`. */
+export const SENDER_INDEX = 40;
+
 /** The bundler's utility account, which deploys its simulation contracts when it starts. */
 export const BUNDLER_UTILITY_INDEX = 34;
 

@@ -12,7 +12,7 @@ export const createSendCommand = () => {
         .argument("[input]", "input payload")
         .option(
             "--from <address>",
-            "input sender address (default: devnet account 8)",
+            "input sender address (default: devnet account 40)",
         )
         .option("--application <address>", "application address")
         .addOption(
@@ -34,14 +34,12 @@ export const createSendCommand = () => {
 
             const projectName = getProjectName(options);
 
-            // connect to anvil, so we can ask which account to impersonate
+            // connect to anvil
             const testClient = await connect(options);
 
-            // the input sender, impersonated
+            // the input sender
             const account =
-                from && isAddress(from)
-                    ? getAddress(from)
-                    : await getDefaultSender(testClient);
+                from && isAddress(from) ? getAddress(from) : getDefaultSender();
 
             // get dapp address from local node, or ask
             const applicationAddress = await getInputApplicationAddress({

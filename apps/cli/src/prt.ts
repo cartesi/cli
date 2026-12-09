@@ -20,7 +20,6 @@ import {
     PRT_POOL_START,
 } from "./devnet/constants.js";
 import { fundDevnetAccounts } from "./devnet/funding.js";
-import { DEFAULT_SENDER_INDEX } from "./wallet.js";
 
 /** Where an entry's address came from. */
 export type PrtNodeSource =
@@ -307,11 +306,6 @@ export const resolvePrtNodes = (
                 throw new InvalidPrtConfigError(
                     `devnet account ${node.source.index} is kept for the CLI's own signers (devnet accounts ${CLI_POOL_START} to ${CLI_POOL_START + CLI_POOL_SIZE - 1}), so it can't run ${where}`,
                     where,
-                );
-            }
-            if (node.source.index === DEFAULT_SENDER_INDEX) {
-                warnings.push(
-                    `${where} is devnet account ${DEFAULT_SENDER_INDEX}, the default sender of cartesi send and deposit, so their transactions may collide`,
                 );
             }
         }

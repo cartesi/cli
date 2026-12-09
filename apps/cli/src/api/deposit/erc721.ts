@@ -16,6 +16,7 @@ import {
 } from "../../contracts.js";
 import type { DevnetClient } from "../../wallet.js";
 import { resolveConnection } from "../connection.js";
+import { prepareSender } from "../sender.js";
 import {
     type Amount,
     type DepositResult,
@@ -51,6 +52,41 @@ export const readErc721Token = async (
     return { address, name, symbol };
 };
 
+/**
+ * Read the owner of an ERC-721 token.
+ * @param abi the token's abi, with the custom error of a missing token, if it has one
+ * @returns the owner, or undefined if the token does not exist
+ */
+const readErc721Owner = async (
+    client: DevnetClient,
+    abi: typeof erc721Abi | typeof testNonFungibleTokenAbi,
+    address: Address,
+    tokenId: bigint,
+): Promise<Address | undefined> => {
+    try {
+        return await client.readContract({
+            abi,
+            address,
+            args: [tokenId],
+            functionName: "ownerOf",
+        });
+    } catch (e: unknown) {
+        if (e instanceof BaseError) {
+            const revertError = e.walk(
+                (err) => err instanceof ContractFunctionRevertedError,
+            );
+            if (
+                revertError instanceof ContractFunctionRevertedError &&
+                revertError.data?.errorName === "ERC721NonexistentToken"
+            ) {
+                return undefined;
+            }
+            throw new Error("Failed to check ownership", { cause: e });
+        }
+        throw e;
+    }
+};
+
 export type DepositErc721Options = PortalDepositOptions & {
     /** ID of the token to deposit. */
     tokenId: Amount;
@@ -84,39 +120,48 @@ export const depositErc721 = async (
         execLayerData = "0x",
         token: address = testNonFungibleTokenAddress,
     } = options;
-    const { application, client, from } = await resolveConnection(options);
+    const connection = await resolveConnection(options);
+    const { application, client, from } = connection;
+    const { account, cliSender } = await prepareSender(connection);
 
     const tokenId = parseAmount(options.tokenId, 0);
     const token = await readErc721Token(client, getAddress(address));
 
     // the test NFT has a different abi, which allows minting
-    const tokenAbi = isAddressEqual(token.address, testNonFungibleTokenAddress)
-        ? testNonFungibleTokenAbi
-        : erc721Abi;
+    const testToken = isAddressEqual(
+        token.address,
+        testNonFungibleTokenAddress,
+    );
+    const tokenAbi = testToken ? testNonFungibleTokenAbi : erc721Abi;
 
-    // check ownership
-    let currentOwner: Address;
-    try {
-        currentOwner = await client.readContract({
-            abi: tokenAbi,
-            address: token.address,
-            args: [tokenId],
-            functionName: "ownerOf",
-        });
-    } catch (e: unknown) {
-        if (e instanceof BaseError) {
-            const revertError = e.walk(
-                (err) => err instanceof ContractFunctionRevertedError,
-            );
-            if (
-                revertError instanceof ContractFunctionRevertedError &&
-                revertError.data?.errorName === "ERC721NonexistentToken"
-            ) {
-                throw new TokenNotFoundError(`Token ${tokenId} does not exist`);
-            }
-            throw new Error("Failed to check ownership", { cause: e });
+    // for messages
+    const tokenLabel = `${chalk.cyan(tokenId)} ${token.symbol}`;
+    const progress = depositSpinner(options);
+
+    // check ownership, minting a missing test token for the CLI's sender
+    let currentOwner = await readErc721Owner(
+        client,
+        tokenAbi,
+        token.address,
+        tokenId,
+    );
+    if (currentOwner === undefined) {
+        if (!cliSender || !testToken) {
+            throw new TokenNotFoundError(`Token ${tokenId} does not exist`);
         }
-        throw e;
+        progress.start(`Minting ${tokenLabel}...`);
+        const { request } = await client.simulateContract({
+            abi: testNonFungibleTokenAbi,
+            account,
+            address: token.address,
+            functionName: "mint",
+            args: [tokenId],
+        });
+        await client.waitForTransactionReceipt({
+            hash: await client.writeContract(request),
+        });
+        progress.succeed(`Minted ${tokenLabel}`);
+        currentOwner = from;
     }
 
     if (!isAddressEqual(currentOwner, from)) {
@@ -131,17 +176,13 @@ export const depositErc721 = async (
         functionName: "getApproved",
     });
 
-    // for messages
-    const tokenLabel = `${chalk.cyan(tokenId)} ${token.symbol}`;
-    const progress = depositSpinner(options);
-
     // approve if needed
     let approvalTransactionHash: Hash | undefined;
     if (operator !== erc721PortalAddress) {
         progress.start(`Approving ${tokenLabel}...`);
         const { request } = await client.simulateContract({
             abi: tokenAbi,
-            account: from,
+            account,
             address: token.address,
             functionName: "approve",
             args: [erc721PortalAddress, tokenId],
@@ -156,7 +197,7 @@ export const depositErc721 = async (
     // simulate deposit call
     const { request } = await client.simulateContract({
         abi: erc721PortalAbi,
-        account: from,
+        account,
         address: erc721PortalAddress,
         functionName: "depositErc721Token",
         args: [

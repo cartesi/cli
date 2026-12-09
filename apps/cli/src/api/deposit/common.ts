@@ -41,6 +41,11 @@ export class TokenNotFoundError extends DepositError {
  */
 export type Amount = bigint | string;
 
+/**
+ * Options of a deposit. Without `from`, the deposit comes from devnet account 40, which the
+ * CLI tops up with ETH and, for the devnet test tokens, mints the units it lacks before
+ * depositing them. Pass `from` to deposit from an account of your own, which is left as it is.
+ */
 export type DepositOptions = ConnectionOptions &
     ProgressOptions & {
         /**

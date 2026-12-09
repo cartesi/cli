@@ -14,7 +14,7 @@ export const createDepositCommand = () => {
         .configureHelp({ showGlobalOptions: true })
         .option(
             "--from <address>",
-            "input sender address (default: devnet account 8)",
+            "input sender address (default: devnet account 40)",
         )
         .option("--application <address>", "application address")
         .option(

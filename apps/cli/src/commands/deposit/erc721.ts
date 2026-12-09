@@ -40,11 +40,9 @@ export const createErc721Command = () => {
             // connect to anvil
             const client = await connect(command.optsWithGlobals());
 
-            // the input sender, impersonated
+            // the input sender
             const account =
-                from && isAddress(from)
-                    ? getAddress(from)
-                    : await getDefaultSender(client);
+                from && isAddress(from) ? getAddress(from) : getDefaultSender();
 
             // read the token before asking for the application, so a wrong
             // token address fails before the prompt
