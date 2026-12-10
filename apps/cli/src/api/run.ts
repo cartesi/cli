@@ -551,9 +551,8 @@ export const run = async (options: RunOptions = {}): Promise<RunResult> => {
     const claimSubmission = prtConfig?.reference.claim ?? true;
     if (!claimSubmission) {
         const hostVars = getCartesiEnvironmentVariables();
-        const prtAuth = nodePrtAuthVariables.filter(
-            (name) => hostVars[name] !== undefined,
-        );
+        // an empty variable is unset, as the node sees it
+        const prtAuth = nodePrtAuthVariables.filter((name) => !!hostVars[name]);
         if (prtAuth.length > 0) {
             notify({
                 level: "warning",

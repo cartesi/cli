@@ -124,6 +124,15 @@ describe("Compose node service", () => {
             expect(result).not.toHaveProperty("CARTESI_DATABASE_CONNECTION");
         });
 
+        it("should exclude variables with empty values", () => {
+            const result = getNodeAllowedVariables({
+                CARTESI_LOG_LEVEL: "warn",
+                CARTESI_AUTH_MNEMONIC_ACCOUNT_INDEX: "",
+                CARTESI_AUTH_MNEMONIC_FILE: "",
+            });
+            expect(result).toEqual({ CARTESI_LOG_LEVEL: "warn" });
+        });
+
         it("should pass through all allowed variables when every allowed key is present", () => {
             const input = Object.fromEntries(
                 nodeAllowedEnvironmentVariables.map((k) => [k, `value-${k}`]),
@@ -370,6 +379,26 @@ describe("Compose node service", () => {
                     "install -o cartesi -g cartesi -m 0400 /src/cartesi_auth_private_key_file /dst/cartesi_auth_private_key_file",
                 ].join("\n"),
             ]);
+        });
+
+        it("should keep the CLI's defaults when the host sets a variable to empty", () => {
+            const compose = buildNodeCompose({
+                ...baseOptions,
+                cartesiEnvironmentVariables: {
+                    CARTESI_AUTH_MNEMONIC_ACCOUNT_INDEX: "",
+                    CARTESI_AUTH_MNEMONIC_FILE: "",
+                    CARTESI_LOG_LEVEL: "",
+                },
+            });
+            const env = compose.services?.rollups_node?.environment ?? {};
+
+            expect(env).toHaveProperty(
+                "CARTESI_AUTH_MNEMONIC_ACCOUNT_INDEX",
+                "30",
+            );
+            expect(env).toHaveProperty("CARTESI_AUTH_MNEMONIC");
+            expect(env).not.toHaveProperty("CARTESI_AUTH_MNEMONIC_FILE");
+            expect(env).toHaveProperty("CARTESI_LOG_LEVEL", "info");
         });
 
         it("should pass cartesiEnvironmentVariables that are in the allow-list to the service", () => {

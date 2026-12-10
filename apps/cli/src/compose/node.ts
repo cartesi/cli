@@ -99,7 +99,9 @@ export const getNodeAllowedVariables = (
         (acc, variableName) => {
             const value = cartesiVars?.[variableName];
 
-            if (value !== undefined && value !== null) {
+            // an empty variable is unset, as the node and `cartesi accounts`
+            // see it, and must not override the CLI's default
+            if (value !== undefined && value !== null && value !== "") {
                 acc[variableName] = value;
             }
 
