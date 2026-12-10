@@ -390,16 +390,19 @@ export type PrtClient = {
 };
 
 /**
- * Checks that the nodes of the developer's own the CLI runs have ETH to send their
- * transactions with, then funds the pool accounts. Runs once anvil is healthy, before the
- * deploy, and again before a redeploy: the balance is set, not added to, so repeating it
+ * Gives ETH to the PRT nodes the CLI runs, once anvil is healthy, before the deploy, and
+ * again before a redeploy: the pool accounts always, the developer's own only on a plain
+ * devnet, and only while they hold none. A plain devnet starts empty on every run, so
+ * there is no earlier moment to fund them; a fork keeps the forked chain's balances,
+ * which the CLI must not change. The balance is set, not added to, so repeating it
  * changes nothing.
- * @throws when a node of the developer's own has no ETH, which the CLI never gives it,
- * before any balance changes
+ * @throws on a fork, when a node of the developer's own has no ETH, before any balance
+ * changes
  */
 export const checkPrtNodes = async (
     client: PrtClient,
     prt: ResolvedPrt,
+    options: { fork: boolean },
 ): Promise<void> => {
     // a sentinel sends nothing
     const { pool = [], own = [] } = Object.groupBy(
@@ -409,15 +412,16 @@ export const checkPrtNodes = async (
     const balances = await Promise.all(
         own.map(({ address }) => client.getBalance({ address })),
     );
-    const broke = own.find((_, index) => balances[index] === 0n);
-    if (broke !== undefined) {
+    const broke = own.filter((_, index) => balances[index] === 0n);
+    if (options.fork && broke.length > 0) {
+        const [node] = broke;
         throw new Error(
-            `${broke.sentry ? "sentry" : "validator"} ${broke.label} ${broke.address} has no ETH on this devnet. Fund it before cartesi run, e.g. with cast rpc anvil_setBalance`,
+            `${node.sentry ? "sentry" : "validator"} ${node.label} ${node.address} has no ETH on the forked chain. Fund it there before cartesi run`,
         );
     }
     await fundDevnetAccounts(
         client,
-        pool.map(({ address }) => address),
+        [...pool, ...broke].map(({ address }) => address),
     );
 };
 

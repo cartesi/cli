@@ -475,7 +475,9 @@ describe("with a reference entry", () => {
             },
         };
 
-        await checkPrtNodes(client, resolve({ blue: validator() }));
+        await checkPrtNodes(client, resolve({ blue: validator() }), {
+            fork: false,
+        });
 
         expect(calls).toEqual([{ address: devnet(20), value: DEVNET_FUNDING }]);
     });
@@ -614,6 +616,8 @@ describe("readKeyFile", () => {
 });
 
 describe("checkPrtNodes", () => {
+    const devnetRun = { fork: false };
+    const forkRun = { fork: true };
     const fakeClient = (balances: Record<string, bigint> = {}) => {
         const calls: { method: string; address: Address; value?: bigint }[] =
             [];
@@ -637,7 +641,7 @@ describe("checkPrtNodes", () => {
             c: appointed(external),
         });
 
-        await checkPrtNodes(client, prt);
+        await checkPrtNodes(client, prt, devnetRun);
 
         expect(DEVNET_FUNDING).toBe(10_000n * 10n ** 18n);
         expect(calls).toEqual([
@@ -650,34 +654,59 @@ describe("checkPrtNodes", () => {
         ]);
     });
 
-    it("should fail before funding the pool when a node of the developer's own has no ETH", async () => {
+    it("should give a node of the developer's own with no ETH what anvil gives its accounts, on a plain devnet", async () => {
+        const { calls, client } = fakeClient({ [devnet(2)]: 1n });
+        const prt = resolve({
+            a: sling(),
+            b: sling({ address: devnet(2) }),
+            c: sling({ address: devnet(12) }),
+            mine: sling({ privateKeyFile: keyFile(ownKey) }),
+        });
+
+        await checkPrtNodes(client, prt, devnetRun);
+
+        // devnet account 2 has ETH of its own, which stays as it is
+        expect(calls.filter(({ method }) => method === "setBalance")).toEqual(
+            [devnet(20), devnet(12), ownAddress].map((address) => ({
+                method: "setBalance",
+                address,
+                value: DEVNET_FUNDING,
+            })),
+        );
+    });
+
+    it("should fail on a fork before funding the pool when a node of the developer's own has no ETH", async () => {
         const { calls, client } = fakeClient();
         const prt = resolve({
             a: sling(),
             mine: sling({ privateKeyFile: keyFile(ownKey) }),
         });
 
-        await expect(checkPrtNodes(client, prt)).rejects.toThrowError(
-            `sentry mine ${ownAddress} has no ETH on this devnet`,
+        await expect(checkPrtNodes(client, prt, forkRun)).rejects.toThrowError(
+            `sentry mine ${ownAddress} has no ETH on the forked chain. Fund it there before cartesi run`,
         );
         expect(calls).toEqual([{ method: "getBalance", address: ownAddress }]);
     });
 
-    it("should fail for a node of the developer's own with no ETH", async () => {
-        const { client } = fakeClient();
+    it("should leave a node of the developer's own with ETH as it is on a fork", async () => {
+        const { calls, client } = fakeClient({ [ownAddress]: 1n });
         const prt = resolve({
             mine: sling({ privateKeyFile: keyFile(ownKey) }),
         });
 
-        expect(checkPrtNodes(client, prt)).rejects.toThrowError(
-            `sentry mine ${ownAddress} has no ETH on this devnet. Fund it before cartesi run, e.g. with cast rpc anvil_setBalance`,
-        );
+        await checkPrtNodes(client, prt, forkRun);
+
+        expect(calls).toEqual([{ method: "getBalance", address: ownAddress }]);
     });
 
     it("should do nothing without nodes to run", async () => {
         const { calls, client } = fakeClient();
 
-        await checkPrtNodes(client, resolve({ a: appointed(external) }));
+        await checkPrtNodes(
+            client,
+            resolve({ a: appointed(external) }),
+            devnetRun,
+        );
 
         expect(calls).toEqual([]);
     });
@@ -875,6 +904,7 @@ describe("with a crisium entry", () => {
         await checkPrtNodes(
             client,
             resolve({ watch: sentinel(), red: crisium() }),
+            { fork: false },
         );
 
         expect(calls).toEqual([{ method: "setBalance", address: devnet(20) }]);

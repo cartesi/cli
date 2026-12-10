@@ -39,7 +39,8 @@ ${column([
     ["prt.<label>", "address or private_key_file in [prt.nodes.<label>]"],
 ])}
 
-The CLI funds an account only while it is on its default devnet account.
+The CLI funds an account only while it is on its default devnet account. On a
+plain devnet, it also gives a [prt.nodes] key of your own ETH when it has none.
 
 Examples:
   cartesi accounts

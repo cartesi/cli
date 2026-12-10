@@ -317,8 +317,8 @@ const fundCliAccounts = async (
 };
 
 /**
- * Funds the pool accounts and checks the other PRT nodes have ETH, once anvil
- * is up and before the deploy they claim for.
+ * Gives the PRT nodes ETH, once anvil is up and before the deploy they claim
+ * for.
  */
 const fundPrtNodes = async (options: {
     environment: EnvironmentOptions;
@@ -331,7 +331,9 @@ const fundPrtNodes = async (options: {
     const client = await connect({
         rpcUrl: `${host}:${environment.port}/anvil`,
     });
-    await checkPrtNodes(client, prtConfig);
+    await checkPrtNodes(client, prtConfig, {
+        fork: environment.forkConfig !== undefined,
+    });
 };
 
 /**
