@@ -23,9 +23,11 @@ export const fundDevnetAccounts = async (
     client: FundingClient,
     addresses: readonly Address[],
 ): Promise<void> => {
-    for (const address of addresses) {
-        await client.setBalance({ address, value: DEVNET_FUNDING });
-    }
+    await Promise.all(
+        addresses.map((address) =>
+            client.setBalance({ address, value: DEVNET_FUNDING }),
+        ),
+    );
 };
 
 /**

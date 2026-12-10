@@ -641,13 +641,26 @@ describe("checkPrtNodes", () => {
 
         expect(DEVNET_FUNDING).toBe(10_000n * 10n ** 18n);
         expect(calls).toEqual([
+            { method: "getBalance", address: devnet(2) },
             {
                 method: "setBalance",
                 address: devnet(20),
                 value: DEVNET_FUNDING,
             },
-            { method: "getBalance", address: devnet(2) },
         ]);
+    });
+
+    it("should fail before funding the pool when a node of the developer's own has no ETH", async () => {
+        const { calls, client } = fakeClient();
+        const prt = resolve({
+            a: sling(),
+            mine: sling({ privateKeyFile: keyFile(ownKey) }),
+        });
+
+        await expect(checkPrtNodes(client, prt)).rejects.toThrowError(
+            `sentry mine ${ownAddress} has no ETH on this devnet`,
+        );
+        expect(calls).toEqual([{ method: "getBalance", address: ownAddress }]);
     });
 
     it("should fail for a node of the developer's own with no ETH", async () => {

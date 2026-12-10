@@ -390,31 +390,35 @@ export type PrtClient = {
 };
 
 /**
- * Funds the pool accounts and checks that the other nodes the CLI runs have ETH to send
- * their transactions with. Runs once anvil is healthy, before the deploy, and again before a
- * redeploy: the balance is set, not added to, so repeating it changes nothing.
- * @throws when a node of the developer's own has no ETH, which the CLI never gives it
+ * Checks that the nodes of the developer's own the CLI runs have ETH to send their
+ * transactions with, then funds the pool accounts. Runs once anvil is healthy, before the
+ * deploy, and again before a redeploy: the balance is set, not added to, so repeating it
+ * changes nothing.
+ * @throws when a node of the developer's own has no ETH, which the CLI never gives it,
+ * before any balance changes
  */
 export const checkPrtNodes = async (
     client: PrtClient,
     prt: ResolvedPrt,
 ): Promise<void> => {
-    for (const node of runnableNodes(prt)) {
-        // a sentinel sends nothing
-        if (!hasAddress(node)) {
-            continue;
-        }
-        if (node.source.kind === "pool") {
-            await fundDevnetAccounts(client, [node.address]);
-            continue;
-        }
-        const balance = await client.getBalance({ address: node.address });
-        if (balance === 0n) {
-            throw new Error(
-                `${node.sentry ? "sentry" : "validator"} ${node.label} ${node.address} has no ETH on this devnet. Fund it before cartesi run, e.g. with cast rpc anvil_setBalance`,
-            );
-        }
+    // a sentinel sends nothing
+    const { pool = [], own = [] } = Object.groupBy(
+        runnableNodes(prt).filter(hasAddress),
+        (node) => (node.source.kind === "pool" ? "pool" : "own"),
+    );
+    const balances = await Promise.all(
+        own.map(({ address }) => client.getBalance({ address })),
+    );
+    const broke = own.find((_, index) => balances[index] === 0n);
+    if (broke !== undefined) {
+        throw new Error(
+            `${broke.sentry ? "sentry" : "validator"} ${broke.label} ${broke.address} has no ETH on this devnet. Fund it before cartesi run, e.g. with cast rpc anvil_setBalance`,
+        );
     }
+    await fundDevnetAccounts(
+        client,
+        pool.map(({ address }) => address),
+    );
 };
 
 /** The rollups-node's line: what its entry says it does. */
