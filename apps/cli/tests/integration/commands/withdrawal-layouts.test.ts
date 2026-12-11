@@ -143,7 +143,7 @@ layouts.forEach((layout, index) => {
                 console.log("! Waiting for epoch 0 to be accepted...");
                 await waitForAcceptedEpoch({ application, projectName });
 
-                // the devnet guardian is in the mnemonic the node signs with
+                // the devnet guardian, account 32, is in the mnemonic the node signs with
                 const foreclose = await cli(["foreclose", "--yes"]);
                 expect(foreclose.exitCode, foreclose.all).toBe(0);
 

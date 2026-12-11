@@ -1,5 +1,11 @@
 import chalk from "chalk";
-import { type Address, getAddress, type Hash } from "viem";
+import {
+    type Account,
+    type Address,
+    getAddress,
+    type Hash,
+    isAddressEqual,
+} from "viem";
 import {
     erc1155BatchPortalAbi,
     erc1155BatchPortalAddress,
@@ -10,6 +16,7 @@ import {
 } from "../../contracts.js";
 import type { DevnetClient } from "../../wallet.js";
 import { resolveConnection } from "../connection.js";
+import { prepareSender } from "../sender.js";
 import {
     type Amount,
     type DepositResult,
@@ -19,6 +26,7 @@ import {
     type PortalDepositOptions,
 } from "./common.js";
 import { applicationLabel, depositSpinner } from "./progress.js";
+import { erc1155Shortfall } from "./shortfall.js";
 
 export type DepositErc1155Options = PortalDepositOptions & {
     /** ID of the token to deposit. */
@@ -86,7 +94,9 @@ export const depositErc1155 = async (
         token: tokenAddress = testMultiTokenAddress,
     } = options;
     const token = getAddress(tokenAddress);
-    const { application, client, from } = await resolveConnection(options);
+    const connection = await resolveConnection(options);
+    const { application, client, from } = connection;
+    const { account, cliSender } = await prepareSender(connection);
 
     const tokenId = parseAmount(options.tokenId, 0);
     const amount = parseAmount(options.amount, 0);
@@ -98,21 +108,24 @@ export const depositErc1155 = async (
         );
     }
 
-    // check balance
-    const balance = await client.readContract({
-        abi: testMultiTokenAbi,
-        address: token,
-        functionName: "balanceOf",
-        args: [from, tokenId],
-    });
-    if (balance < amount) {
-        throw new InsufficientBalanceError();
-    }
-
     const progress = depositSpinner(options);
+
+    // check balance, minting what the CLI's sender lacks of the test token
+    await ensureBalances({
+        account,
+        amounts: [amount],
+        cliSender,
+        client,
+        from,
+        batch: false,
+        progress,
+        token,
+        tokenIds: [tokenId],
+    });
 
     // approve the portal, if needed
     const approvalTransactionHash = await approvePortal({
+        account,
         client,
         from,
         portal: erc1155SinglePortalAddress,
@@ -123,7 +136,7 @@ export const depositErc1155 = async (
     // simulate deposit call
     const { request } = await client.simulateContract({
         abi: erc1155SinglePortalAbi,
-        account: from,
+        account,
         address: erc1155SinglePortalAddress,
         functionName: "depositSingleErc1155Token",
         args: [
@@ -176,7 +189,9 @@ export const depositErc1155Batch = async (
         token: tokenAddress = testMultiTokenAddress,
     } = options;
     const token = getAddress(tokenAddress);
-    const { application, client, from } = await resolveConnection(options);
+    const connection = await resolveConnection(options);
+    const { application, client, from } = connection;
+    const { account, cliSender } = await prepareSender(connection);
 
     const tokenIds = options.tokenIds.map((tokenId) => parseAmount(tokenId, 0));
     const amounts = options.amounts.map((amount) => parseAmount(amount, 0));
@@ -195,25 +210,24 @@ export const depositErc1155Batch = async (
         }
     }
 
-    // check balances
-    for (const [index, tokenId] of tokenIds.entries()) {
-        const balance = await client.readContract({
-            abi: testMultiTokenAbi,
-            address: token,
-            functionName: "balanceOf",
-            args: [from, tokenId],
-        });
-        if (balance < amounts[index]) {
-            throw new InsufficientBalanceError(
-                `Insufficient balance for token ID ${tokenId}`,
-            );
-        }
-    }
-
     const progress = depositSpinner(options);
+
+    // check balances, minting what the CLI's sender lacks of the test token
+    await ensureBalances({
+        account,
+        amounts,
+        cliSender,
+        client,
+        from,
+        batch: true,
+        progress,
+        token,
+        tokenIds,
+    });
 
     // approve the portal, if needed
     const approvalTransactionHash = await approvePortal({
+        account,
         client,
         from,
         portal: erc1155BatchPortalAddress,
@@ -224,7 +238,7 @@ export const depositErc1155Batch = async (
     // simulate batch deposit call
     const { request } = await client.simulateContract({
         abi: erc1155BatchPortalAbi,
-        account: from,
+        account,
         address: erc1155BatchPortalAddress,
         functionName: "depositBatchErc1155Token",
         args: [
@@ -270,13 +284,14 @@ export const depositErc1155Batch = async (
  * @returns the hash of the approval transaction, if one was necessary
  */
 const approvePortal = async (options: {
+    account: Account | Address;
     client: DevnetClient;
     from: Address;
     portal: Address;
     progress: ReturnType<typeof depositSpinner>;
     token: Address;
 }): Promise<Hash | undefined> => {
-    const { client, from, portal, progress, token } = options;
+    const { account, client, from, portal, progress, token } = options;
 
     const isApproved = await client.readContract({
         abi: testMultiTokenAbi,
@@ -292,7 +307,7 @@ const approvePortal = async (options: {
     progress.start(`Approving ERC1155Portal...`);
     const { request } = await client.simulateContract({
         abi: testMultiTokenAbi,
-        account: from,
+        account,
         address: token,
         functionName: "setApprovalForAll",
         args: [portal, true],
@@ -301,4 +316,68 @@ const approvePortal = async (options: {
     await client.waitForTransactionReceipt({ hash });
     progress.succeed(`Approved ERC1155Portal`);
     return hash;
+};
+
+/**
+ * Check the sender holds the units it deposits. The CLI's sender mints what it lacks of
+ * the test token, in one transaction; any other sender fails.
+ * @throws {InsufficientBalanceError} when another sender lacks units
+ */
+const ensureBalances = async (options: {
+    account: Account | Address;
+    amounts: readonly bigint[];
+    /** whether the deposit is a batch, whose error names the token id */
+    batch: boolean;
+    cliSender: boolean;
+    client: DevnetClient;
+    from: Address;
+    progress: ReturnType<typeof depositSpinner>;
+    token: Address;
+    tokenIds: readonly bigint[];
+}): Promise<void> => {
+    const { account, amounts, cliSender, client, from, progress, token } =
+        options;
+    const balances = new Map<bigint, bigint>();
+    for (const tokenId of new Set(options.tokenIds)) {
+        balances.set(
+            tokenId,
+            await client.readContract({
+                abi: testMultiTokenAbi,
+                address: token,
+                functionName: "balanceOf",
+                args: [from, tokenId],
+            }),
+        );
+    }
+    const shortfall = erc1155Shortfall(options.tokenIds, amounts, balances);
+    const [missingId] = shortfall.tokenIds;
+    if (missingId === undefined) {
+        return;
+    }
+    if (!cliSender || !isAddressEqual(token, testMultiTokenAddress)) {
+        throw new InsufficientBalanceError(
+            options.batch
+                ? `Insufficient balance for token ID ${missingId}`
+                : undefined,
+        );
+    }
+
+    const label = shortfall.tokenIds
+        .map(
+            (tokenId, index) =>
+                `${chalk.cyan(shortfall.amounts[index])} units of token id ${tokenId}`,
+        )
+        .join(", ");
+    progress.start(`Minting ${label}...`);
+    const { request } = await client.simulateContract({
+        abi: testMultiTokenAbi,
+        account,
+        address: token,
+        functionName: "mintBatch",
+        args: [shortfall.tokenIds, shortfall.amounts],
+    });
+    await client.waitForTransactionReceipt({
+        hash: await client.writeContract(request),
+    });
+    progress.succeed(`Minted ${label}`);
 };

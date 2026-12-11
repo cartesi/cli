@@ -10,7 +10,7 @@ import buildPrtNodes, {
 } from "../../../src/compose/prt-node";
 import { resolvePrtNodes } from "../../../src/prt";
 import type { ComposeFile } from "../../../src/types/compose";
-import { getDevnetAccount } from "../../../src/wallet";
+import { getDevnetAccount } from "../../../src/devnet/accounts";
 
 /**
  * The compose services of the PRT nodes the CLI runs: a sling node per

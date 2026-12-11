@@ -7,6 +7,7 @@ import {
     parseAmount,
     TokenNotFoundError,
 } from "../../../src/api/deposit/index.js";
+import { erc1155Shortfall } from "../../../src/api/deposit/shortfall.js";
 
 describe("api/deposit", () => {
     describe("parseAmount", () => {
@@ -45,6 +46,40 @@ describe("api/deposit", () => {
                     "Insufficient balance for token ID 1",
                 ).message,
             ).toBe("Insufficient balance for token ID 1");
+        });
+    });
+
+    describe("erc1155Shortfall", () => {
+        it("should be nothing when the balances cover the amounts", () => {
+            expect(
+                erc1155Shortfall(
+                    [1n, 2n],
+                    [5n, 6n],
+                    new Map([
+                        [1n, 5n],
+                        [2n, 9n],
+                    ]),
+                ),
+            ).toEqual({ tokenIds: [], amounts: [] });
+        });
+
+        it("should be what each token lacks", () => {
+            expect(
+                erc1155Shortfall([1n, 2n], [5n, 6n], new Map([[1n, 2n]])),
+            ).toEqual({ tokenIds: [1n, 2n], amounts: [3n, 6n] });
+        });
+
+        it("should sum the amounts of a token that appears twice", () => {
+            expect(
+                erc1155Shortfall(
+                    [1n, 2n, 1n],
+                    [5n, 1n, 4n],
+                    new Map([
+                        [1n, 6n],
+                        [2n, 1n],
+                    ]),
+                ),
+            ).toEqual({ tokenIds: [1n], amounts: [3n] });
         });
     });
 });

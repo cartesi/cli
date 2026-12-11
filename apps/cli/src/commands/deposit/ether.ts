@@ -21,11 +21,9 @@ export const createEtherCommand = () => {
             // connect to anvil
             const client = await connect(command.optsWithGlobals());
 
-            // the input sender, impersonated
+            // the input sender
             const account =
-                from && isAddress(from)
-                    ? getAddress(from)
-                    : await getDefaultSender(client);
+                from && isAddress(from) ? getAddress(from) : getDefaultSender();
 
             // get dapp address from local node, or ask
             const application = await getInputApplicationAddress({

@@ -16,6 +16,7 @@ import {
     getProjectName,
 } from "../base.js";
 import { nodePrtAuthVariables } from "../compose/node.js";
+import { fundDevnetAccounts } from "../devnet/funding.js";
 import {
     DEFAULT_SDK_VERSION,
     PREFERRED_PORT,
@@ -43,10 +44,15 @@ import {
     runnableNodes,
     sentriesOf,
 } from "../prt.js";
+import { cliAccountsToFund } from "../signers.js";
 import type { ForkConfig } from "../types/chain.js";
 import { assertForkConfig } from "../validations.js";
 import { connect } from "../wallet.js";
-import { DEVNET_GUARDIAN, getWithdrawalConfig } from "../withdrawal.js";
+import {
+    DEVNET_GUARDIAN,
+    getWithdrawalConfig,
+    usesDevnetGuardian,
+} from "../withdrawal.js";
 import {
     type ConfigOptions,
     listrRenderer,
@@ -288,8 +294,31 @@ const reportPrtWarnings = (options: {
 };
 
 /**
- * Funds the pool accounts and checks the other PRT nodes have ETH, once anvil
- * is up and before the deploy they claim for.
+ * Funds the devnet accounts the CLI signs with on this run, once anvil is up
+ * and before anything sends from them. Only accounts of the CLI pool: setting
+ * the balance of any other would overwrite the developer's.
+ */
+const fundCliAccounts = async (
+    environment: EnvironmentOptions,
+    defaultGuardian: boolean,
+) => {
+    const client = await connect({
+        rpcUrl: `${host}:${environment.port}/anvil`,
+    });
+    await fundDevnetAccounts(
+        client,
+        cliAccountsToFund({
+            claim: environment.claimSubmission ?? true,
+            defaultGuardian,
+            prt: environment.prt ?? false,
+            services: environment.services ?? [],
+        }),
+    );
+};
+
+/**
+ * Gives the PRT nodes ETH, once anvil is up and before the deploy they claim
+ * for.
  */
 const fundPrtNodes = async (options: {
     environment: EnvironmentOptions;
@@ -302,7 +331,9 @@ const fundPrtNodes = async (options: {
     const client = await connect({
         rpcUrl: `${host}:${environment.port}/anvil`,
     });
-    await checkPrtNodes(client, prtConfig);
+    await checkPrtNodes(client, prtConfig, {
+        fork: environment.forkConfig !== undefined,
+    });
 };
 
 /**
@@ -486,6 +517,11 @@ export const run = async (options: RunOptions = {}): Promise<RunResult> => {
             fork: forkConfig !== undefined,
         });
 
+    // whether the guardian is the CLI's devnet account, which it funds. Read
+    // again on a rebuild, like the withdrawal configuration
+    const defaultGuardian = () =>
+        usesDevnetGuardian(resolveConfig(options.config));
+
     // fail before starting the environment if it can't be derived
     if (fs.existsSync(imagePath)) {
         resolveWithdrawalConfig();
@@ -517,9 +553,8 @@ export const run = async (options: RunOptions = {}): Promise<RunResult> => {
     const claimSubmission = prtConfig?.reference.claim ?? true;
     if (!claimSubmission) {
         const hostVars = getCartesiEnvironmentVariables();
-        const prtAuth = nodePrtAuthVariables.filter(
-            (name) => hostVars[name] !== undefined,
-        );
+        // an empty variable is unset, as the node sees it
+        const prtAuth = nodePrtAuthVariables.filter((name) => !!hostVars[name]);
         if (prtAuth.length > 0) {
             notify({
                 level: "warning",
@@ -605,6 +640,9 @@ export const run = async (options: RunOptions = {}): Promise<RunResult> => {
                 prtConfig = resolved;
             }
             reportPrtWarnings({ claimStagingPeriod, notify, prtConfig });
+
+            // the rebuild may have made the guardian the CLI's default
+            await fundCliAccounts(environment, defaultGuardian());
         }
         await fundPrtNodes({ environment, prtConfig });
 
@@ -674,6 +712,9 @@ export const run = async (options: RunOptions = {}): Promise<RunResult> => {
         renderer: listrRenderer(progress),
         services,
     });
+
+    // with or without a deploy, the node and the services sign from these
+    await fundCliAccounts(environment, defaultGuardian());
 
     // deploy the application built at .cartesi/image, if there is one
     if (deployOnStart) {

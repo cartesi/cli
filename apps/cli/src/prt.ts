@@ -1,15 +1,8 @@
 import chalk from "chalk";
 import fs from "node:fs";
 import path from "node:path";
-import {
-    type Address,
-    type Hex,
-    isAddressEqual,
-    isHex,
-    parseEther,
-} from "viem";
+import { type Address, type Hex, isAddressEqual, isHex } from "viem";
 import { privateKeyToAccount } from "viem/accounts";
-import { DEVNET_MNEMONIC } from "./compose/node.js";
 import {
     type CrisiumSettings,
     InvalidPrtConfigError,
@@ -18,31 +11,15 @@ import {
     type PrtOptions,
 } from "./config.js";
 import { prtNodeTable } from "./config/toml/prt.js";
+import { findDevnetAccountIndex, getDevnetAccount } from "./devnet/accounts.js";
 import {
-    DEFAULT_SENDER_INDEX,
-    DEVNET_ACCOUNTS,
-    findMnemonicAccountIndex,
-    getDevnetAccount,
-} from "./wallet.js";
-
-/**
- * The PRT pool: devnet accounts a [prt.nodes.<label>] entry gets when it names none, in file
- * order. They come after the accounts anvil funds (0 to 9), which the node, the CLI and the
- * developer use, so a pool account shares nonces with nothing else.
- */
-export const PRT_POOL_START = 20;
-export const PRT_POOL_SIZE = 10;
-
-/** What `cartesi run` gives each pool account: what anvil gives its own accounts. */
-export const PRT_FUNDING = parseEther("10000");
-
-/**
- * Devnet accounts the node signs with: the claimer (`CARTESI_AUTH_MNEMONIC_ACCOUNT_INDEX`,
- * set by the CLI) and the PRT submitter (the node's `CARTESI_PRT_AUTH_MNEMONIC_ACCOUNT_INDEX`
- * default), which the node has only when it claims (the reference entry's `claim`).
- */
-const NODE_CLAIMER_INDEX = 0;
-const NODE_PRT_INDEX = 6;
+    CLI_POOL_SIZE,
+    CLI_POOL_START,
+    isCliPoolIndex,
+    PRT_POOL_SIZE,
+    PRT_POOL_START,
+} from "./devnet/constants.js";
+import { fundDevnetAccounts } from "./devnet/funding.js";
 
 /** Where an entry's address came from. */
 export type PrtNodeSource =
@@ -93,15 +70,8 @@ export type ResolvedPrt = {
 const isPoolIndex = (index: number) =>
     index >= PRT_POOL_START && index < PRT_POOL_START + PRT_POOL_SIZE;
 
-const devnetIndexOf = (address: Address): number | undefined =>
-    findMnemonicAccountIndex({
-        address,
-        max: DEVNET_ACCOUNTS,
-        mnemonic: DEVNET_MNEMONIC,
-    });
-
 const sourceOf = (address: Address): PrtNodeSource => {
-    const index = devnetIndexOf(address);
+    const index = findDevnetAccountIndex(address);
     if (index === undefined) {
         return { kind: "external" };
     }
@@ -167,7 +137,13 @@ const resolveKeyFile = (
 ): { address: Address; source: PrtNodeSource } => {
     const file = node.privateKeyFile as string;
     const { address } = privateKeyToAccount(readKeyFile(file, where));
-    const devnetIndex = devnetIndexOf(address);
+    const devnetIndex = findDevnetAccountIndex(address);
+    if (devnetIndex !== undefined && isCliPoolIndex(devnetIndex)) {
+        throw new InvalidPrtConfigError(
+            `private_key_file "${file}" holds the key of devnet account ${devnetIndex}, which the CLI keeps for its own signers (devnet accounts ${CLI_POOL_START} to ${CLI_POOL_START + CLI_POOL_SIZE - 1}). Use another key`,
+            where,
+        );
+    }
     if (devnetIndex !== undefined) {
         throw new InvalidPrtConfigError(
             `private_key_file "${file}" holds the key of devnet account ${devnetIndex}, which the CLI derives itself. Drop the file, or set the address instead`,
@@ -326,21 +302,10 @@ export const resolvePrtNodes = (
         }
         const where = prtNodeTable(node.label);
         if (node.source.kind === "devnet") {
-            if (node.source.index === NODE_CLAIMER_INDEX) {
+            if (isCliPoolIndex(node.source.index)) {
                 throw new InvalidPrtConfigError(
-                    `devnet account ${NODE_CLAIMER_INDEX} signs the node's claims, so it can't also run ${where}`,
+                    `devnet account ${node.source.index} is kept for the CLI's own signers (devnet accounts ${CLI_POOL_START} to ${CLI_POOL_START + CLI_POOL_SIZE - 1}), so it can't run ${where}`,
                     where,
-                );
-            }
-            if (reference.claim && node.source.index === NODE_PRT_INDEX) {
-                throw new InvalidPrtConfigError(
-                    `devnet account ${NODE_PRT_INDEX} signs the node's PRT transactions, so it can't also run ${where}`,
-                    where,
-                );
-            }
-            if (node.source.index === DEFAULT_SENDER_INDEX) {
-                warnings.push(
-                    `${where} is devnet account ${DEFAULT_SENDER_INDEX}, the default sender of cartesi send and deposit, so their transactions may collide`,
                 );
             }
         }
@@ -425,34 +390,39 @@ export type PrtClient = {
 };
 
 /**
- * Funds the pool accounts and checks that the other nodes the CLI runs have ETH to send
- * their transactions with. Runs once anvil is healthy, before the deploy, and again before a
- * redeploy: the balance is set, not added to, so repeating it changes nothing.
- * @throws when a node of the developer's own has no ETH, which the CLI never gives it
+ * Gives ETH to the PRT nodes the CLI runs, once anvil is healthy, before the deploy, and
+ * again before a redeploy: the pool accounts always, the developer's own only on a plain
+ * devnet, and only while they hold none. A plain devnet starts empty on every run, so
+ * there is no earlier moment to fund them; a fork keeps the forked chain's balances,
+ * which the CLI must not change. The balance is set, not added to, so repeating it
+ * changes nothing.
+ * @throws on a fork, when a node of the developer's own has no ETH, before any balance
+ * changes
  */
 export const checkPrtNodes = async (
     client: PrtClient,
     prt: ResolvedPrt,
+    options: { fork: boolean },
 ): Promise<void> => {
-    for (const node of runnableNodes(prt)) {
-        // a sentinel sends nothing
-        if (!hasAddress(node)) {
-            continue;
-        }
-        if (node.source.kind === "pool") {
-            await client.setBalance({
-                address: node.address,
-                value: PRT_FUNDING,
-            });
-            continue;
-        }
-        const balance = await client.getBalance({ address: node.address });
-        if (balance === 0n) {
-            throw new Error(
-                `${node.sentry ? "sentry" : "validator"} ${node.label} ${node.address} has no ETH on this devnet. Fund it before cartesi run, e.g. with cast rpc anvil_setBalance`,
-            );
-        }
+    // a sentinel sends nothing
+    const { pool = [], own = [] } = Object.groupBy(
+        runnableNodes(prt).filter(hasAddress),
+        (node) => (node.source.kind === "pool" ? "pool" : "own"),
+    );
+    const balances = await Promise.all(
+        own.map(({ address }) => client.getBalance({ address })),
+    );
+    const broke = own.filter((_, index) => balances[index] === 0n);
+    if (options.fork && broke.length > 0) {
+        const [node] = broke;
+        throw new Error(
+            `${node.sentry ? "sentry" : "validator"} ${node.label} ${node.address} has no ETH on the forked chain. Fund it there before cartesi run`,
+        );
     }
+    await fundDevnetAccounts(
+        client,
+        [...pool, ...broke].map(({ address }) => address),
+    );
 };
 
 /** The rollups-node's line: what its entry says it does. */

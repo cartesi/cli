@@ -6,7 +6,7 @@ import os from "node:os";
 import path from "node:path";
 import { toHex } from "viem";
 import { mnemonicToAccount } from "viem/accounts";
-import { DEVNET_MNEMONIC } from "../../src/compose/node.js";
+import { DEVNET_MNEMONIC } from "../../src/devnet/constants.js";
 import { execNodeCommand } from "../../src/exec/node-container.js";
 import {
     startEnvironment,
@@ -76,7 +76,7 @@ describe("rollups node startup", () => {
 
     // the node runs as uid 102 and a key file is usually its owner's alone, so
     // the CLI hands the node a copy it owns; a PRT identity of the key file's
-    // account, not the mnemonic's account 0, proves the node read it
+    // account, not the CLI's devnet account 31, proves the node read it
     it("should reach a healthy node with owner-only key files", async () => {
         const writeKey = (name: string, addressIndex: number) => {
             const account = mnemonicToAccount(DEVNET_MNEMONIC, {

@@ -81,6 +81,7 @@ The proxy prefers port `6751` and picks another free port up to `6761` when it i
 | `deposit ether \| erc20 \| erc721 \| erc1155-single \| erc1155-batch` | Deposit an asset into the application                                 |
 | `status`                                                              | Show the status of the local environment                              |
 | `logs`                                                                | Show logs from the local node; use `--follow` to stream them          |
+| `accounts [role]`                                                     | Print the accounts the CLI signs with and funds                       |
 | `address-book`                                                        | Print the addresses of the deployed contracts                         |
 | `hash`                                                                | Print the machine hash of the built application                       |
 | `shell`                                                               | Open a shell inside the application machine                           |

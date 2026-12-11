@@ -5,7 +5,9 @@ import {
     hostSignerEnv,
     type NodeSigner,
 } from "./exec/node-container.js";
+import { DEVNET_MNEMONIC, GUARDIAN_INDEX } from "./devnet/constants.js";
 import { findMnemonicAccountIndex } from "./wallet.js";
+import { DEVNET_GUARDIAN } from "./withdrawal.js";
 
 /**
  * Work out how to sign as the guardian, the only account allowed to
@@ -64,6 +66,14 @@ export const resolveForecloseSigner = (options: {
 
     if (accountIndex !== undefined) {
         return { accountIndex, env };
+    }
+
+    // the default guardian is past the accounts the lookup searches
+    if (
+        signer.mnemonic === DEVNET_MNEMONIC &&
+        isAddressEqual(guardian, DEVNET_GUARDIAN)
+    ) {
+        return { accountIndex: GUARDIAN_INDEX, env };
     }
 
     const index = findMnemonicAccountIndex({

@@ -57,11 +57,9 @@ export const createErc1155SingleCommand = () => {
                 projectName,
             });
 
-            // the input sender, impersonated
+            // the input sender
             const account =
-                from && isAddress(from)
-                    ? getAddress(from)
-                    : await getDefaultSender(client);
+                from && isAddress(from) ? getAddress(from) : getDefaultSender();
 
             const amount = amountString
                 ? BigInt(amountString)
@@ -133,11 +131,9 @@ export const createErc1155BatchCommand = () => {
                 projectName,
             });
 
-            // the input sender, impersonated
+            // the input sender
             const account =
-                from && isAddress(from)
-                    ? getAddress(from)
-                    : await getDefaultSender(client);
+                from && isAddress(from) ? getAddress(from) : getDefaultSender();
 
             const baseLayerData = isHex(options.baseLayerData)
                 ? options.baseLayerData

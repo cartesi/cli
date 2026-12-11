@@ -297,7 +297,8 @@ export const assertForkConfig = async (
 export const assertSecretFiles = (env: CartesiEnvironmentVariables) => {
     for (const name of nodeSecretFileVariables) {
         const file = env[name];
-        if (file === undefined) {
+        // an empty variable is unset, as the node sees it
+        if (!file) {
             continue;
         }
         try {
@@ -432,7 +433,8 @@ export const isValidHttpEndpoint = (raw: string): boolean => {
  */
 export const assertBlockchainEndpoint = (env: CartesiEnvironmentVariables) => {
     const endpoint = env.CARTESI_BLOCKCHAIN_HTTP_ENDPOINT;
-    if (endpoint !== undefined && !isValidHttpEndpoint(endpoint)) {
+    // an empty variable is unset, as the node sees it
+    if (endpoint && !isValidHttpEndpoint(endpoint)) {
         throw new Error(
             "CARTESI_BLOCKCHAIN_HTTP_ENDPOINT must be an http(s) URL with a DNS name or IP address (redirects are not followed)",
         );

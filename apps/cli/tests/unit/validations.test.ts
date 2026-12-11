@@ -332,6 +332,13 @@ describe("validations", () => {
 
         afterAll(() => fs.rmSync(dir, { recursive: true }));
 
+        // an empty variable is unset, as the node sees it
+        it("should skip an empty key file variable", () => {
+            expect(() =>
+                assertSecretFiles({ CARTESI_AUTH_MNEMONIC_FILE: "" }),
+            ).not.toThrow();
+        });
+
         it("should accept readable key files", () => {
             expect(() =>
                 assertSecretFiles({
@@ -378,6 +385,15 @@ describe("validations", () => {
         const expectedError =
             "CARTESI_BLOCKCHAIN_HTTP_ENDPOINT must be an http(s) URL with a DNS name or IP address (redirects are not followed)";
 
+        // an empty variable is unset, as the node sees it
+        it("should skip an empty endpoint", () => {
+            expect(() =>
+                assertBlockchainEndpoint({
+                    CARTESI_BLOCKCHAIN_HTTP_ENDPOINT: "",
+                }),
+            ).not.toThrow();
+        });
+
         it.each([
             "http://localhost:8545",
             "https://u:p@example.com/path?q=key",
@@ -399,7 +415,6 @@ describe("validations", () => {
         });
 
         it.each([
-            "",
             `${marker}.sock`,
             `wss://host/${marker}`,
             `ws://host/${marker}`,

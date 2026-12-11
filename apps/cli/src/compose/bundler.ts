@@ -1,3 +1,10 @@
+import { toHex } from "viem";
+import { getDevnetAccount } from "../devnet/accounts.js";
+import {
+    BUNDLER_EXECUTOR_INDEXES,
+    BUNDLER_UTILITY_INDEX,
+    DEVNET_FUNDING,
+} from "../devnet/constants.js";
 import type { ComposeFile, Config, Service } from "../types/compose.js";
 import { DEFAULT_HEALTHCHECK } from "./common.js";
 
@@ -5,11 +12,41 @@ type ServiceOptions = {
     imageTag?: string;
 };
 
+/** The one-shot service that funds the bundler's accounts before it starts. */
+export const BUNDLER_FUNDER_SERVICE = "bundler-funder";
+
+/**
+ * Funds the bundler's devnet accounts. The bundler waits for it, since it deploys its
+ * simulation contracts with the utility account as it starts, and exits without ETH.
+ * `anvil_setBalance` sets the balance, so a restart funds them again to the same amount.
+ */
+const funder = (imageTag: string): Service => ({
+    image: `cartesi/sdk:${imageTag}`,
+    restart: "no",
+    entrypoint: ["sh", "-ec"],
+    command: [
+        [BUNDLER_UTILITY_INDEX, ...BUNDLER_EXECUTOR_INDEXES]
+            .map(
+                (index) =>
+                    `cast rpc --rpc-url http://anvil:8545 anvil_setBalance ${getDevnetAccount(index).address} ${toHex(DEVNET_FUNDING)}`,
+            )
+            .join("\n"),
+    ],
+    depends_on: {
+        anvil: { condition: "service_healthy" },
+    },
+});
+
 const service = (options: ServiceOptions): Service => {
     const imageTag = options.imageTag ?? "latest";
 
     return {
         image: `cartesi/sdk:${imageTag}`,
+        depends_on: {
+            [BUNDLER_FUNDER_SERVICE]: {
+                condition: "service_completed_successfully",
+            },
+        },
         command: [
             "alto",
             "--entrypoints",
@@ -21,9 +58,11 @@ const service = (options: ServiceOptions): Service => {
             "--min-executor-balance",
             "0",
             "--utility-private-key",
-            "0xdbda1821b80551c9d65939329250298aa3472ba22feea921c0cf5d620ea67b97",
+            getDevnetAccount(BUNDLER_UTILITY_INDEX).privateKey,
             "--executor-private-keys",
-            "0x2a871d0798f97d79848a013d4936a73bf4cc922c825d33c1cf7073dff6d409c6,0x4bbbf85ce3377467afe5d46f804f221813b2bb87f24d81f60f1fcdbf7cbf4356,0x92db14e403b83dfe3df233f83dfa3a0d7096f21ca9b0d6d6b8d88b2b4ec1564e,0x8b3a350cf5c34c9194ca85829a2df0ec3153be0318b5e2d3348e872092edffba,0x47e179ec197488593b187f80a00eb0da91f1b9d0b13f8733639f19c30a34926a",
+            BUNDLER_EXECUTOR_INDEXES.map(
+                (index) => getDevnetAccount(index).privateKey,
+            ).join(","),
             "--safe-mode",
             "false",
             "--port",
@@ -81,6 +120,7 @@ export default (options: ServiceOptions): ComposeFile => ({
         bundler_proxy: proxy(),
     },
     services: {
+        [BUNDLER_FUNDER_SERVICE]: funder(options.imageTag ?? "latest"),
         bundler: service(options),
         proxy: {
             configs: [
