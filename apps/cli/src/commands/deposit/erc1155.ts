@@ -1,28 +1,20 @@
 import { Command } from "@commander-js/extra-typings";
 import input from "@inquirer/input";
-import { type Address, getAddress, isAddress, isHex } from "viem";
+import { isHex } from "viem";
 import {
     depositErc1155,
     depositErc1155Batch,
 } from "../../api/deposit/erc1155.js";
-import { getProjectName } from "../../base.js";
+import { getProjectName, parseAddress } from "../../base.js";
 import { testMultiTokenAddress } from "../../contracts.js";
 import {
-    addressInput,
     bigintInput,
     getInputApplicationAddress,
+    getTokenAddress,
 } from "../../prompts.js";
 import { connect, getDefaultSender } from "../../wallet.js";
 import type { DepositCommandOpts } from "../deposit.js";
 import { reportDepositError } from "./error.js";
-
-const parseTokenAddress = async (token?: string): Promise<Address> =>
-    token && isAddress(token)
-        ? getAddress(token)
-        : addressInput({
-              message: "Token address",
-              default: testMultiTokenAddress,
-          });
 
 const parseBigints = (value: string): bigint[] =>
     value.split(",").map((v) => BigInt(v.trim()));
@@ -35,7 +27,7 @@ export const createErc1155SingleCommand = () => {
         .configureHelp({ showGlobalOptions: true })
         .argument("[token-id]", "token ID")
         .argument("[amount]", "amount to send")
-        .option("--token <address>", "ERC1155 token address")
+        .option("--token <address>", "ERC1155 token address", parseAddress)
         .option("--base-layer-data <hex>", "base layer data", "0x")
         .option("--exec-layer-data <hex>", "exec layer data", "0x")
         .action(async (tokenIdString, amountString, options, command) => {
@@ -44,7 +36,10 @@ export const createErc1155SingleCommand = () => {
             // connect to anvil
             const client = await connect(command.optsWithGlobals());
 
-            const token = await parseTokenAddress(options.token);
+            const token = await getTokenAddress(
+                options.token,
+                testMultiTokenAddress,
+            );
 
             const tokenId = tokenIdString
                 ? BigInt(tokenIdString)
@@ -58,10 +53,7 @@ export const createErc1155SingleCommand = () => {
             });
 
             // the input sender, impersonated
-            const account =
-                from && isAddress(from)
-                    ? getAddress(from)
-                    : await getDefaultSender(client);
+            const account = from ?? (await getDefaultSender(client));
 
             const amount = amountString
                 ? BigInt(amountString)
@@ -104,7 +96,7 @@ export const createErc1155BatchCommand = () => {
         .configureHelp({ showGlobalOptions: true })
         .argument("[token-ids]", "token IDs separated by comma")
         .argument("[amounts]", "amounts separated by comma")
-        .option("--token <address>", "ERC1155 token address")
+        .option("--token <address>", "ERC1155 token address", parseAddress)
         .option("--base-layer-data <hex>", "base layer data", "0x")
         .option("--exec-layer-data <hex>", "exec layer data", "0x")
         .action(async (tokenIdsString, amountsString, options, command) => {
@@ -113,7 +105,10 @@ export const createErc1155BatchCommand = () => {
             // connect to anvil
             const client = await connect(command.optsWithGlobals());
 
-            const token = await parseTokenAddress(options.token);
+            const token = await getTokenAddress(
+                options.token,
+                testMultiTokenAddress,
+            );
 
             const tokenIds = parseBigints(
                 tokenIdsString ??
@@ -134,10 +129,7 @@ export const createErc1155BatchCommand = () => {
             });
 
             // the input sender, impersonated
-            const account =
-                from && isAddress(from)
-                    ? getAddress(from)
-                    : await getDefaultSender(client);
+            const account = from ?? (await getDefaultSender(client));
 
             const baseLayerData = isHex(options.baseLayerData)
                 ? options.baseLayerData

@@ -275,14 +275,25 @@ export const keySelect = createPrompt(
     },
 );
 
+/**
+ * The token to deposit: the one given, already validated as an address, or
+ * else the one the user enters, the devnet's test token by default.
+ */
+export const getTokenAddress = async (
+    token: Address | undefined,
+    defaultToken: Address,
+): Promise<Address> =>
+    token ?? addressInput({ message: "Token address", default: defaultToken });
+
 export const getInputApplicationAddress = async (options: {
-    application?: string;
+    /** the application given, already validated as an address */
+    application?: Address;
     projectName?: string;
 }): Promise<Address> => {
     const { application, projectName } = options;
 
-    if (application && isAddress(application)) {
-        // honor the flag
+    // honor the flag. A malformed one is refused when parsed, never replaced
+    if (application) {
         return application;
     }
 

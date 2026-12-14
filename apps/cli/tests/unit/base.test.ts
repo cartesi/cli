@@ -2,7 +2,7 @@ import { describe, expect, it } from "bun:test";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { getMachineHash } from "../../src/base.js";
+import { getMachineHash, parseAddress, toAddress } from "../../src/base.js";
 import { InvalidBuilderError } from "../../src/config.js";
 
 describe("getMachineHash", () => {
@@ -27,5 +27,42 @@ describe("getMachineHash", () => {
             process.chdir(cwd);
             fs.rmSync(dir, { recursive: true, force: true });
         }
+    });
+});
+
+describe("parseAddress", () => {
+    const checksummed = "0xC9d131a9bE0442D9cfc328c95De36C8988203172";
+
+    it("should take a checksummed address", () => {
+        expect(parseAddress(checksummed)).toBe(checksummed);
+    });
+
+    it("should checksum an all-lowercase address", () => {
+        expect(parseAddress(checksummed.toLowerCase())).toBe(checksummed);
+    });
+
+    it("should refuse an address with a wrong checksum", () => {
+        expect(() =>
+            parseAddress("0xc9d131a9bE0442D9cfc328c95De36C8988203172"),
+        ).toThrow(
+            "Not a valid address, expected a checksummed or all-lowercase one.",
+        );
+    });
+
+    it("should refuse an address without 0x, or a digit short", () => {
+        expect(() => parseAddress(checksummed.slice(2))).toThrow(
+            "Not a valid address",
+        );
+        expect(() => parseAddress(checksummed.slice(0, -1))).toThrow(
+            "Not a valid address",
+        );
+    });
+
+    it("should refuse a name", () => {
+        expect(() => parseAddress("bob")).toThrow("Not a valid address");
+    });
+
+    it("should refuse an empty value", () => {
+        expect(() => parseAddress("")).toThrow("Not a valid address");
     });
 });

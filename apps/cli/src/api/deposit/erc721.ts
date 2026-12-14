@@ -4,10 +4,10 @@ import {
     BaseError,
     ContractFunctionRevertedError,
     erc721Abi,
-    getAddress,
     type Hash,
     isAddressEqual,
 } from "viem";
+import { toAddress } from "../../base.js";
 import {
     erc721PortalAbi,
     erc721PortalAddress,
@@ -84,10 +84,11 @@ export const depositErc721 = async (
         execLayerData = "0x",
         token: address = testNonFungibleTokenAddress,
     } = options;
+    const tokenAddress = toAddress(address, "token");
     const { application, client, from } = await resolveConnection(options);
 
     const tokenId = parseAmount(options.tokenId, 0);
-    const token = await readErc721Token(client, getAddress(address));
+    const token = await readErc721Token(client, tokenAddress);
 
     // the test NFT has a different abi, which allows minting
     const tokenAbi = isAddressEqual(token.address, testNonFungibleTokenAddress)

@@ -2,13 +2,11 @@ import chalk from "chalk";
 import {
     type Address,
     createPublicClient,
-    getAddress,
     http,
     type HttpTransport,
-    isAddress,
     type PublicClient,
 } from "viem";
-import { getServiceState } from "./base.js";
+import { getServiceState, toAddress } from "./base.js";
 import { getApplicationAddress, getProjectPort } from "./exec/rollups.js";
 
 /**
@@ -53,11 +51,9 @@ export const resolveNodeApplication = async (options: {
         );
     }
 
-    if (application) {
-        if (!isAddress(application)) {
-            throw new Error(`Invalid application address ${application}`);
-        }
-        return getAddress(application);
+    // a given address, an empty one included, is validated, never replaced
+    if (application !== undefined) {
+        return toAddress(application, "application");
     }
 
     const address = await io.getApplicationAddress({ projectName });

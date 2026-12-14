@@ -1,5 +1,6 @@
 import chalk from "chalk";
-import { type Address, getAddress, type Hash } from "viem";
+import type { Address, Hash } from "viem";
+import { toAddress } from "../../base.js";
 import {
     erc1155BatchPortalAbi,
     erc1155BatchPortalAddress,
@@ -85,7 +86,7 @@ export const depositErc1155 = async (
         execLayerData = "0x",
         token: tokenAddress = testMultiTokenAddress,
     } = options;
-    const token = getAddress(tokenAddress);
+    const token = toAddress(tokenAddress, "token");
     const { application, client, from } = await resolveConnection(options);
 
     const tokenId = parseAmount(options.tokenId, 0);
@@ -175,7 +176,7 @@ export const depositErc1155Batch = async (
         execLayerData = "0x",
         token: tokenAddress = testMultiTokenAddress,
     } = options;
-    const token = getAddress(tokenAddress);
+    const token = toAddress(tokenAddress, "token");
     const { application, client, from } = await resolveConnection(options);
 
     const tokenIds = options.tokenIds.map((tokenId) => parseAmount(tokenId, 0));

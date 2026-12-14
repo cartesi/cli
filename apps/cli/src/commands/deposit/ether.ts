@@ -1,5 +1,5 @@
 import { Command } from "@commander-js/extra-typings";
-import { getAddress, isAddress, isHex } from "viem";
+import { isHex } from "viem";
 import { depositEther } from "../../api/deposit/ether.js";
 import { getProjectName } from "../../base.js";
 import { bigintInput, getInputApplicationAddress } from "../../prompts.js";
@@ -22,10 +22,7 @@ export const createEtherCommand = () => {
             const client = await connect(command.optsWithGlobals());
 
             // the input sender, impersonated
-            const account =
-                from && isAddress(from)
-                    ? getAddress(from)
-                    : await getDefaultSender(client);
+            const account = from ?? (await getDefaultSender(client));
 
             // get dapp address from local node, or ask
             const application = await getInputApplicationAddress({

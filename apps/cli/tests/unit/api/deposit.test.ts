@@ -2,11 +2,16 @@ import { describe, expect, it } from "bun:test";
 import { parseEther } from "viem";
 import {
     DepositError,
+    depositErc20,
+    depositErc721,
+    depositErc1155,
+    depositErc1155Batch,
     InsufficientBalanceError,
     InvalidAmountError,
     parseAmount,
     TokenNotFoundError,
 } from "../../../src/api/deposit/index.js";
+import type { DevnetClient } from "../../../src/wallet.js";
 
 describe("api/deposit", () => {
     describe("parseAmount", () => {
@@ -46,5 +51,57 @@ describe("api/deposit", () => {
                 ).message,
             ).toBe("Insufficient balance for token ID 1");
         });
+    });
+
+    describe("a malformed token", () => {
+        const client = new Proxy({} as DevnetClient, {
+            get: () => () => {
+                throw new Error("unexpected request");
+            },
+        });
+        const application = "0x1111111111111111111111111111111111111111";
+        const from = "0x2222222222222222222222222222222222222222";
+        const deposits = {
+            erc20: (token: `0x${string}`) =>
+                depositErc20({ amount: 1n, application, client, from, token }),
+            erc721: (token: `0x${string}`) =>
+                depositErc721({
+                    application,
+                    client,
+                    from,
+                    token,
+                    tokenId: 1n,
+                }),
+            erc1155: (token: `0x${string}`) =>
+                depositErc1155({
+                    amount: 1n,
+                    application,
+                    client,
+                    from,
+                    token,
+                    tokenId: 1n,
+                }),
+            erc1155Batch: (token: `0x${string}`) =>
+                depositErc1155Batch({
+                    amounts: [1n],
+                    application,
+                    client,
+                    from,
+                    token,
+                    tokenIds: [1n],
+                }),
+        };
+
+        for (const [name, deposit] of Object.entries(deposits)) {
+            it(`should be refused by ${name} before any request`, async () => {
+                const miscased = "0xc9d131a9bE0442D9cfc328c95De36C8988203172";
+                expect(deposit(miscased)).rejects.toThrow(
+                    `Invalid token: ${miscased} is not a valid address`,
+                );
+                expect(deposit("" as `0x${string}`)).rejects.toThrow(
+                    "Invalid token:  is not a valid address",
+                );
+            });
+        }
     });
 });

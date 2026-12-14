@@ -16,6 +16,7 @@ import {
     inputsAbi,
     selfHostedApplicationFactoryAbi,
     selfHostedApplicationFactoryAddress,
+    testFungibleTokenAddress,
 } from "../../../src/contracts";
 import {
     startEnvironment,
@@ -138,5 +139,110 @@ describe("send", () => {
         expect(await sendInput(application, ["--from", devnetAccount(2)])).toBe(
             devnetAccount(2),
         );
+    });
+
+    /** Counts the inputs the InputBox recorded for an application. */
+    const inputCount = async (application: Address) => {
+        const anvil = await createAnvilClient(projectName);
+        const events = await anvil.getContractEvents({
+            abi: inputBoxAbi,
+            address: inputBoxAddress,
+            args: { appContract: application },
+            eventName: "InputAdded",
+            fromBlock: 0n,
+        });
+        return events.length;
+    };
+
+    // a malformed --application or --from is refused, never replaced by the
+    // project's application or the default sender
+    describe("a malformed address", () => {
+        // the address with the case of its first letter flipped, which breaks its checksum
+        const flipCase = (address: Address) => {
+            const index = address.slice(2).search(/[a-fA-F]/) + 2;
+            const letter = address[index];
+            const flipped =
+                letter === letter.toLowerCase()
+                    ? letter.toUpperCase()
+                    : letter.toLowerCase();
+            return `${address.slice(0, index)}${flipped}${address.slice(index + 1)}`;
+        };
+
+        it("should refuse an --application with a wrong checksum", async () => {
+            const application = await createApplication(3);
+            const miscased = flipCase(application);
+            const { all, exitCode } = await runCli(
+                { appDir: directory, projectName },
+                [
+                    "send",
+                    "--application",
+                    miscased,
+                    "--encoding",
+                    "string",
+                    "hello",
+                ],
+            );
+            expect(exitCode).not.toBe(0);
+            expect(all).toContain(
+                `argument '${miscased}' is invalid. Not a valid address`,
+            );
+            expect(await inputCount(application)).toBe(0);
+        });
+
+        // it prompted with the test token as the default, so Enter deposited
+        // another asset than the one named
+        it("should refuse a --token with a wrong checksum", async () => {
+            const application = await createApplication(11);
+            const miscased = flipCase(testFungibleTokenAddress);
+            const { all, exitCode } = await runCli(
+                { appDir: directory, projectName },
+                [
+                    "deposit",
+                    "erc20",
+                    "1",
+                    "--token",
+                    miscased,
+                    "--application",
+                    application,
+                ],
+            );
+            expect(exitCode).not.toBe(0);
+            expect(all).toContain(
+                `argument '${miscased}' is invalid. Not a valid address`,
+            );
+            expect(await inputCount(application)).toBe(0);
+        });
+
+        it("should refuse an empty --application", async () => {
+            const { all, exitCode } = await runCli(
+                { appDir: directory, projectName },
+                ["send", "--application", "", "--encoding", "string", "hello"],
+            );
+            expect(exitCode).not.toBe(0);
+            expect(all).toContain(
+                "argument '' is invalid. Not a valid address",
+            );
+        });
+
+        it("should refuse a --from that isn't an address", async () => {
+            const application = await createApplication(4);
+            const { all, exitCode } = await runCli(
+                { appDir: directory, projectName },
+                [
+                    "deposit",
+                    "ether",
+                    "1",
+                    "--from",
+                    "bob",
+                    "--application",
+                    application,
+                ],
+            );
+            expect(exitCode).not.toBe(0);
+            expect(all).toContain(
+                "argument 'bob' is invalid. Not a valid address",
+            );
+            expect(await inputCount(application)).toBe(0);
+        });
     });
 });

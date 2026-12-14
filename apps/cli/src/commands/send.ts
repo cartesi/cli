@@ -1,8 +1,7 @@
 import { Command, Option } from "@commander-js/extra-typings";
 import ora from "ora";
-import { getAddress, isAddress } from "viem";
 import { encodeInput, send } from "../api/send.js";
-import { getProjectName } from "../base.js";
+import { getProjectName, parseAddress } from "../base.js";
 import { bytesInput, getInputApplicationAddress } from "../prompts.js";
 import { connect, getDefaultSender } from "../wallet.js";
 
@@ -10,11 +9,18 @@ export const createSendCommand = () => {
     const command = new Command("send")
         .description("Send input to the application")
         .argument("[input]", "input payload")
-        .option(
-            "--from <address>",
-            "input sender address (default: devnet account 8)",
+        .addOption(
+            new Option(
+                "--from <address>",
+                "input sender address (default: devnet account 8)",
+            ).argParser(parseAddress),
         )
-        .option("--application <address>", "application address")
+        .addOption(
+            new Option(
+                "--application <address>",
+                "application address",
+            ).argParser(parseAddress),
+        )
         .addOption(
             new Option("--encoding <encoding>", "input encoding").choices([
                 "hex",
@@ -38,10 +44,7 @@ export const createSendCommand = () => {
             const testClient = await connect(options);
 
             // the input sender, impersonated
-            const account =
-                from && isAddress(from)
-                    ? getAddress(from)
-                    : await getDefaultSender(testClient);
+            const account = from ?? (await getDefaultSender(testClient));
 
             // get dapp address from local node, or ask
             const applicationAddress = await getInputApplicationAddress({
@@ -65,7 +68,9 @@ export const createSendCommand = () => {
                 payload,
                 projectName,
             });
-            progress.succeed(`Input sent: ${transactionHash}`);
+            progress.succeed(
+                `Input sent to ${applicationAddress}: ${transactionHash}`,
+            );
         });
     return command;
 };
