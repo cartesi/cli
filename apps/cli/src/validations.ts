@@ -23,6 +23,7 @@ import type { CartesiEnvironmentVariables } from "./base.js";
 import { nodeSecretFileVariables } from "./compose/node.js";
 import ForkChainValidationError from "./errors/ForkChainValidationError.js";
 import UnsupportedForkChainError from "./errors/UnsupportedForkChainError.js";
+import { describeRpcFailure, redactUrl } from "./redact.js";
 import type { ForkConfig } from "./types/chain.js";
 
 interface AssertForkConfigOptions {
@@ -221,7 +222,15 @@ export const assertForkConfig = async (
         batch: { multicall: true },
     });
 
-    const forkBlockNumber = blockNumber ?? (await client.getBlockNumber());
+    // the URL may hold an API key, which the RPC client's message would quote
+    const forkBlockNumber =
+        blockNumber ??
+        (await client.getBlockNumber().catch((error: unknown) => {
+            throw new ForkChainValidationError(
+                chainId,
+                `Unable to reach the fork RPC at ${redactUrl(url)}: ${describeRpcFailure(error, url)}`,
+            );
+        }));
     const checkers = getContractCheckers({
         chainId,
         blockNumber: forkBlockNumber,
@@ -423,6 +432,19 @@ export const isValidHttpEndpoint = (raw: string): boolean => {
         return false;
     }
     return isValidHost(authority.slice(atAt + 1));
+};
+
+/**
+ * Asserts that an RPC URL is a valid http(s) URL. The error never shows it, as
+ * it may hold an API key.
+ * @param name what the URL is, named in the error
+ */
+export const assertRpcUrl = (url: string, name: string) => {
+    if (!isValidHttpEndpoint(url) || !URL.canParse(url)) {
+        throw new Error(
+            `The ${name} must be an http(s) URL with a DNS name or IP address`,
+        );
+    }
 };
 
 /**

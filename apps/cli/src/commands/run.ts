@@ -215,7 +215,10 @@ export const createRunCommand = () => {
             "Returns JSON formatted information about the environment variables allowed and which service will use them.",
             false,
         )
-        .option("--fork-url <url>", "RPC URL to fork from")
+        .option(
+            "--fork-url <url>",
+            "RPC URL to fork from, passed to anvil (errors show only its host, as its path or query may hold an API key)",
+        )
         .addOption(
             new Option(
                 "--fork-block-number <number>",
