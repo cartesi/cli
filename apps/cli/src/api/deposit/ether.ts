@@ -1,5 +1,6 @@
 import chalk from "chalk";
 import { formatUnits } from "viem";
+import { toHexBytes } from "../../base.js";
 import { etherPortalAbi, etherPortalAddress } from "../../contracts.js";
 import { resolveConnection } from "../connection.js";
 import {
@@ -30,6 +31,8 @@ export const depositEther = async (
     options: DepositEtherOptions,
 ): Promise<DepositEtherResult> => {
     const { execLayerData = "0x" } = options;
+    // whole bytes, which would be padded otherwise
+    toHexBytes(execLayerData, "execLayerData");
     const { application, client, from } = await resolveConnection(options);
 
     const { decimals, symbol } = client.chain.nativeCurrency;

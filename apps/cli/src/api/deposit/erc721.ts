@@ -7,7 +7,7 @@ import {
     type Hash,
     isAddressEqual,
 } from "viem";
-import { toAddress } from "../../base.js";
+import { toAddress, toHexBytes } from "../../base.js";
 import {
     erc721PortalAbi,
     erc721PortalAddress,
@@ -84,6 +84,9 @@ export const depositErc721 = async (
         execLayerData = "0x",
         token: address = testNonFungibleTokenAddress,
     } = options;
+    // whole bytes, which would be padded otherwise
+    toHexBytes(baseLayerData, "baseLayerData");
+    toHexBytes(execLayerData, "execLayerData");
     const tokenAddress = toAddress(address, "token");
     const { application, client, from } = await resolveConnection(options);
 

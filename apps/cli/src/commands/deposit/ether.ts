@@ -1,7 +1,6 @@
 import { Command } from "@commander-js/extra-typings";
-import { isHex } from "viem";
 import { depositEther } from "../../api/deposit/ether.js";
-import { getProjectName } from "../../base.js";
+import { getProjectName, parseHex } from "../../base.js";
 import { bigintInput, getInputApplicationAddress } from "../../prompts.js";
 import { connect, getDefaultSender } from "../../wallet.js";
 import type { DepositCommandOpts } from "../deposit.js";
@@ -12,7 +11,7 @@ export const createEtherCommand = () => {
         .description("Deposit ether to the application")
         .configureHelp({ showGlobalOptions: true })
         .argument("[amount]", "amount, in ETH units")
-        .option("--exec-layer-data <hex>", "exec layer data", "0x")
+        .option("--exec-layer-data <hex>", "exec layer data", parseHex, "0x")
         .action(async (amountStr, options, command) => {
             const { from } = command.optsWithGlobals();
 
@@ -38,9 +37,7 @@ export const createEtherCommand = () => {
                       decimals,
                   });
 
-            const execLayerData = isHex(options.execLayerData)
-                ? options.execLayerData
-                : "0x";
+            const { execLayerData } = options;
 
             try {
                 await depositEther({

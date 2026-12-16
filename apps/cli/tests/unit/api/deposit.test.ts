@@ -6,6 +6,7 @@ import {
     depositErc721,
     depositErc1155,
     depositErc1155Batch,
+    depositEther,
     InsufficientBalanceError,
     InvalidAmountError,
     parseAmount,
@@ -27,6 +28,47 @@ describe("api/deposit", () => {
 
         it("should take a string as an integer when there are no decimals", () => {
             expect(parseAmount("42", 0)).toBe(42n);
+        });
+
+        // parseUnits rounds, which turned token ID "1.5" into 2
+        it("should refuse a fraction when there are no decimals", () => {
+            expect(() => parseAmount("1.5", 0)).toThrow(
+                new InvalidAmountError("1.5 is not a whole number"),
+            );
+            expect(() => parseAmount("0.4", 0)).toThrow(
+                "is not a whole number",
+            );
+        });
+
+        it("should refuse more decimals than the asset has", () => {
+            expect(() => parseAmount("1.123", 2)).toThrow(
+                new InvalidAmountError("1.123 has more than 2 decimals"),
+            );
+        });
+
+        it("should ignore trailing zeros of the fraction", () => {
+            expect(parseAmount("2.0", 0)).toBe(2n);
+            expect(parseAmount("1.120", 2)).toBe(112n);
+        });
+
+        it("should refuse a string that isn't a number", () => {
+            for (const amount of ["abc", "", "1e3"]) {
+                expect(() => parseAmount(amount, 18)).toThrow(
+                    new InvalidAmountError(`${amount} is not a number`),
+                );
+            }
+        });
+
+        it("should refuse a negative amount", () => {
+            expect(() => parseAmount("-1", 18)).toThrow(
+                new InvalidAmountError("-1 is negative"),
+            );
+            expect(() => parseAmount("-1", 0)).toThrow(
+                new InvalidAmountError("-1 is negative"),
+            );
+            expect(() => parseAmount(-1n, 18)).toThrow(
+                new InvalidAmountError("-1 is negative"),
+            );
         });
     });
 
@@ -103,5 +145,63 @@ describe("api/deposit", () => {
                 );
             });
         }
+    });
+
+    describe("malformed layer data", () => {
+        const client = new Proxy({} as DevnetClient, {
+            get: () => () => {
+                throw new Error("unexpected request");
+            },
+        });
+        const application = "0x1111111111111111111111111111111111111111";
+        const from = "0x2222222222222222222222222222222222222222";
+        const options = { application, client, from } as const;
+
+        it("should refuse exec layer data that isn't whole bytes, before any request", async () => {
+            expect(
+                depositEther({ ...options, amount: 1n, execLayerData: "0x1" }),
+            ).rejects.toThrow(
+                "execLayerData must have an even number of hex digits",
+            );
+            expect(
+                depositErc20({
+                    ...options,
+                    amount: 1n,
+                    execLayerData: "hello" as `0x${string}`,
+                }),
+            ).rejects.toThrow("execLayerData must start with 0x");
+        });
+
+        it("should refuse base layer data that isn't whole bytes, before any request", async () => {
+            expect(
+                depositErc721({
+                    ...options,
+                    baseLayerData: "0xabc",
+                    tokenId: 1n,
+                }),
+            ).rejects.toThrow(
+                "baseLayerData must have an even number of hex digits",
+            );
+            expect(
+                depositErc1155({
+                    ...options,
+                    amount: 1n,
+                    baseLayerData: "0xZZ",
+                    tokenId: 1n,
+                }),
+            ).rejects.toThrow(
+                "baseLayerData must hold only hex digits after 0x",
+            );
+            expect(
+                depositErc1155Batch({
+                    ...options,
+                    amounts: [1n],
+                    baseLayerData: "0x1",
+                    tokenIds: [1n],
+                }),
+            ).rejects.toThrow(
+                "baseLayerData must have an even number of hex digits",
+            );
+        });
     });
 });

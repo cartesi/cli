@@ -1,11 +1,16 @@
 import { Command } from "@commander-js/extra-typings";
 import input from "@inquirer/input";
-import { isHex } from "viem";
 import {
     depositErc1155,
     depositErc1155Batch,
 } from "../../api/deposit/erc1155.js";
-import { getProjectName, parseAddress } from "../../base.js";
+import {
+    getProjectName,
+    parseAddress,
+    parseBigint,
+    parseBigintList,
+    parseHex,
+} from "../../base.js";
 import { testMultiTokenAddress } from "../../contracts.js";
 import {
     bigintInput,
@@ -16,21 +21,18 @@ import { connect, getDefaultSender } from "../../wallet.js";
 import type { DepositCommandOpts } from "../deposit.js";
 import { reportDepositError } from "./error.js";
 
-const parseBigints = (value: string): bigint[] =>
-    value.split(",").map((v) => BigInt(v.trim()));
-
 export const createErc1155SingleCommand = () => {
     return new Command<[], Record<string, never>, DepositCommandOpts>(
         "erc1155-single",
     )
         .description("Deposits an ERC1155 token to the application")
         .configureHelp({ showGlobalOptions: true })
-        .argument("[token-id]", "token ID")
-        .argument("[amount]", "amount to send")
+        .argument("[token-id]", "token ID", parseBigint)
+        .argument("[amount]", "amount to send", parseBigint)
         .option("--token <address>", "ERC1155 token address", parseAddress)
-        .option("--base-layer-data <hex>", "base layer data", "0x")
-        .option("--exec-layer-data <hex>", "exec layer data", "0x")
-        .action(async (tokenIdString, amountString, options, command) => {
+        .option("--base-layer-data <hex>", "base layer data", parseHex, "0x")
+        .option("--exec-layer-data <hex>", "exec layer data", parseHex, "0x")
+        .action(async (tokenIdArg, amountArg, options, command) => {
             const { from } = command.optsWithGlobals();
 
             // connect to anvil
@@ -41,9 +43,9 @@ export const createErc1155SingleCommand = () => {
                 testMultiTokenAddress,
             );
 
-            const tokenId = tokenIdString
-                ? BigInt(tokenIdString)
-                : await bigintInput({ decimals: 0, message: "Token ID" });
+            const tokenId =
+                tokenIdArg ??
+                (await bigintInput({ decimals: 0, message: "Token ID" }));
             const projectName = getProjectName(command.optsWithGlobals());
 
             // get dapp address from local node, or ask
@@ -55,19 +57,14 @@ export const createErc1155SingleCommand = () => {
             // the input sender, impersonated
             const account = from ?? (await getDefaultSender(client));
 
-            const amount = amountString
-                ? BigInt(amountString)
-                : await bigintInput({
-                      message: `Amount of token ID ${tokenId}`,
-                      decimals: 0,
-                  });
+            const amount =
+                amountArg ??
+                (await bigintInput({
+                    message: `Amount of token ID ${tokenId}`,
+                    decimals: 0,
+                }));
 
-            const baseLayerData = isHex(options.baseLayerData)
-                ? options.baseLayerData
-                : "0x";
-            const execLayerData = isHex(options.execLayerData)
-                ? options.execLayerData
-                : "0x";
+            const { baseLayerData, execLayerData } = options;
 
             try {
                 await depositErc1155({
@@ -94,12 +91,16 @@ export const createErc1155BatchCommand = () => {
     )
         .description("Deposits multiple ERC1155 tokens to the application")
         .configureHelp({ showGlobalOptions: true })
-        .argument("[token-ids]", "token IDs separated by comma")
-        .argument("[amounts]", "amounts separated by comma")
+        .argument(
+            "[token-ids]",
+            "token IDs separated by comma",
+            parseBigintList,
+        )
+        .argument("[amounts]", "amounts separated by comma", parseBigintList)
         .option("--token <address>", "ERC1155 token address", parseAddress)
-        .option("--base-layer-data <hex>", "base layer data", "0x")
-        .option("--exec-layer-data <hex>", "exec layer data", "0x")
-        .action(async (tokenIdsString, amountsString, options, command) => {
+        .option("--base-layer-data <hex>", "base layer data", parseHex, "0x")
+        .option("--exec-layer-data <hex>", "exec layer data", parseHex, "0x")
+        .action(async (tokenIdsArg, amountsArg, options, command) => {
             const { from } = command.optsWithGlobals();
 
             // connect to anvil
@@ -110,15 +111,17 @@ export const createErc1155BatchCommand = () => {
                 testMultiTokenAddress,
             );
 
-            const tokenIds = parseBigints(
-                tokenIdsString ??
-                    (await input({ message: "Token IDs (comma separated)" })),
-            );
+            const tokenIds =
+                tokenIdsArg ??
+                parseBigintList(
+                    await input({ message: "Token IDs (comma separated)" }),
+                );
 
-            const amounts = parseBigints(
-                amountsString ??
-                    (await input({ message: "Amounts (comma separated)" })),
-            );
+            const amounts =
+                amountsArg ??
+                parseBigintList(
+                    await input({ message: "Amounts (comma separated)" }),
+                );
 
             const projectName = getProjectName(command.optsWithGlobals());
 
@@ -131,12 +134,7 @@ export const createErc1155BatchCommand = () => {
             // the input sender, impersonated
             const account = from ?? (await getDefaultSender(client));
 
-            const baseLayerData = isHex(options.baseLayerData)
-                ? options.baseLayerData
-                : "0x";
-            const execLayerData = isHex(options.execLayerData)
-                ? options.execLayerData
-                : "0x";
+            const { baseLayerData, execLayerData } = options;
 
             try {
                 await depositErc1155Batch({

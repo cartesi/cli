@@ -1,7 +1,6 @@
 import { Command } from "@commander-js/extra-typings";
-import { isHex } from "viem";
 import { depositErc20, readErc20Token } from "../../api/deposit/erc20.js";
-import { getProjectName, parseAddress } from "../../base.js";
+import { getProjectName, parseAddress, parseHex } from "../../base.js";
 import { testFungibleTokenAddress } from "../../contracts.js";
 import {
     bigintInput,
@@ -18,7 +17,7 @@ export const createErc20Command = () => {
         .configureHelp({ showGlobalOptions: true })
         .argument("[amount]", "amount to send")
         .option("--token <address>", "token address", parseAddress)
-        .option("--exec-layer-data <hex>", "exec layer data", "0x")
+        .option("--exec-layer-data <hex>", "exec layer data", parseHex, "0x")
         .action(async (amountStr, options, command) => {
             const { from } = command.optsWithGlobals();
 
@@ -50,9 +49,7 @@ export const createErc20Command = () => {
                       decimals,
                   });
 
-            const execLayerData = isHex(options.execLayerData)
-                ? options.execLayerData
-                : "0x";
+            const { execLayerData } = options;
 
             try {
                 await depositErc20({

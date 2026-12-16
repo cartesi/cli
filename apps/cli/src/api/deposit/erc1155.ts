@@ -1,6 +1,6 @@
 import chalk from "chalk";
 import type { Address, Hash } from "viem";
-import { toAddress } from "../../base.js";
+import { toAddress, toHexBytes } from "../../base.js";
 import {
     erc1155BatchPortalAbi,
     erc1155BatchPortalAddress,
@@ -86,6 +86,9 @@ export const depositErc1155 = async (
         execLayerData = "0x",
         token: tokenAddress = testMultiTokenAddress,
     } = options;
+    // whole bytes, which would be padded otherwise
+    toHexBytes(baseLayerData, "baseLayerData");
+    toHexBytes(execLayerData, "execLayerData");
     const token = toAddress(tokenAddress, "token");
     const { application, client, from } = await resolveConnection(options);
 
@@ -176,6 +179,9 @@ export const depositErc1155Batch = async (
         execLayerData = "0x",
         token: tokenAddress = testMultiTokenAddress,
     } = options;
+    // whole bytes, which would be padded otherwise
+    toHexBytes(baseLayerData, "baseLayerData");
+    toHexBytes(execLayerData, "execLayerData");
     const token = toAddress(tokenAddress, "token");
     const { application, client, from } = await resolveConnection(options);
 

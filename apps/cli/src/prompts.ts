@@ -13,9 +13,10 @@ import {
     isAddress,
     isHex,
     parseAbiParameters,
-    parseUnits,
     stringToHex,
 } from "viem";
+import { parseAmount } from "./api/deposit/common.js";
+import { isInteger } from "./base.js";
 import { getApplicationAddress } from "./exec/rollups.js";
 
 type InputConfig = Parameters<typeof input>[0];
@@ -46,7 +47,9 @@ export type HexPromptConfig = InputConfig & { default?: Hex };
 export const hexInput = async (config: HexPromptConfig): Promise<Hex> => {
     const value = await input({
         ...config,
-        validate: (value) => isHex(value) || "Enter a valid hex value",
+        validate: (value) =>
+            isHex(value, { even: true }) ||
+            "Enter 0x followed by an even number of hex digits",
     });
     return value as Hex;
 };
@@ -65,8 +68,17 @@ export const bigintInput = async (
     const value = await input({
         ...config,
         default: defaultValue,
+        // refuse what parseUnits would round, such as a fractional token ID
+        validate: (value) => {
+            try {
+                parseAmount(value, config.decimals);
+                return true;
+            } catch (error: unknown) {
+                return (error as Error).message;
+            }
+        },
     });
-    return parseUnits(value, config.decimals);
+    return parseAmount(value, config.decimals);
 };
 
 /**
@@ -199,14 +211,11 @@ export const abiParamsInput = async (
                 values.push(
                     await input({
                         message,
-                        validate: (value) => {
-                            try {
-                                BigInt(value);
-                                return true;
-                            } catch {
-                                return "Invalid number";
-                            }
-                        },
+                        // BigInt reads an empty answer as 0
+                        validate: (value) =>
+                            isInteger(value, {
+                                signed: param.type.startsWith("int"),
+                            }) || "Invalid number",
                     }),
                 );
                 break;

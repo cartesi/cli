@@ -245,4 +245,56 @@ describe("send", () => {
             expect(await inputCount(application)).toBe(0);
         });
     });
+
+    // malformed input is refused, never sent as other bytes or assets
+    describe("malformed input", () => {
+        const cli = (args: string[]) =>
+            runCli({ appDir: directory, projectName }, args);
+
+        it("should refuse hex with an odd number of digits", async () => {
+            const application = await createApplication(5);
+            const { all, exitCode } = await cli([
+                "send",
+                "--application",
+                application,
+                "0x1",
+            ]);
+            expect(exitCode).not.toBe(0);
+            expect(all).toContain("must have an even number of hex digits");
+            expect(await inputCount(application)).toBe(0);
+        });
+
+        it("should refuse layer data that isn't hex", async () => {
+            const application = await createApplication(6);
+            const { all, exitCode } = await cli([
+                "deposit",
+                "ether",
+                "1",
+                "--exec-layer-data",
+                "hello",
+                "--application",
+                application,
+            ]);
+            expect(exitCode).not.toBe(0);
+            expect(all).toContain("argument 'hello' is invalid. Not valid hex");
+            expect(await inputCount(application)).toBe(0);
+        });
+
+        it("should refuse a token ID list with an empty item", async () => {
+            const application = await createApplication(7);
+            const { all, exitCode } = await cli([
+                "deposit",
+                "erc1155-batch",
+                "1,,2",
+                "5,5,5",
+                "--application",
+                application,
+            ]);
+            expect(exitCode).not.toBe(0);
+            expect(all).toContain(
+                "value '1,,2' is invalid for argument 'token-ids'. Item 2 is empty.",
+            );
+            expect(await inputCount(application)).toBe(0);
+        });
+    });
 });

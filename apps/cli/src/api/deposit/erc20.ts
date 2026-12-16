@@ -1,6 +1,6 @@
 import chalk from "chalk";
 import { type Address, erc20Abi, formatUnits } from "viem";
-import { toAddress } from "../../base.js";
+import { toAddress, toHexBytes } from "../../base.js";
 import {
     erc20PortalAbi,
     erc20PortalAddress,
@@ -80,6 +80,8 @@ export const depositErc20 = async (
 ): Promise<DepositErc20Result> => {
     const { execLayerData = "0x", token: address = testFungibleTokenAddress } =
         options;
+    // whole bytes, which would be padded otherwise
+    toHexBytes(execLayerData, "execLayerData");
     const tokenAddress = toAddress(address, "token");
     const { application, client, from } = await resolveConnection(options);
 

@@ -69,7 +69,8 @@ A few things to keep in mind:
 -   `send` and the `deposit*` functions resolve the application address, the
     sender and the RPC URL from the running project, and never prompt for them.
     Amounts are given in the base unit of the asset as a `bigint`, or in its
-    display unit as a string (`"1.5"`). A deposit that cannot be made throws a
+    display unit as a string (`"1.5"`) with no more decimals than the asset
+    has, so a token ID is a whole number. A deposit that cannot be made throws a
     `DepositError` (`InsufficientBalanceError`, `InvalidAmountError` or
     `TokenNotFoundError`);
 -   `foreclose`, `refund` and `withdraw` send their transaction with
