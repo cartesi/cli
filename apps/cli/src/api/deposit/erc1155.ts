@@ -11,6 +11,7 @@ import {
 } from "../../contracts.js";
 import type { DevnetClient } from "../../wallet.js";
 import { resolveConnection } from "../connection.js";
+import { assertDeployed, waitForSuccess } from "../receipt.js";
 import {
     type Amount,
     type DepositResult,
@@ -92,6 +93,13 @@ export const depositErc1155 = async (
     const token = toAddress(tokenAddress, "token");
     const { application, client, from } = await resolveConnection(options);
 
+    // a chain without the portal would take the deposit and add no input
+    await assertDeployed(
+        client,
+        "ERC1155SinglePortal",
+        erc1155SinglePortalAddress,
+    );
+
     const tokenId = parseAmount(options.tokenId, 0);
     const amount = parseAmount(options.amount, 0);
 
@@ -148,7 +156,7 @@ export const depositErc1155 = async (
         `Depositing ${amountLabel} to ${applicationLabel(application)}...`,
     );
     const transactionHash = await client.writeContract(request);
-    await client.waitForTransactionReceipt({ hash: transactionHash });
+    await waitForSuccess(client, transactionHash, progress);
     progress.succeed(
         `Deposited ${amountLabel} to ${applicationLabel(application)}`,
     );
@@ -184,6 +192,13 @@ export const depositErc1155Batch = async (
     toHexBytes(execLayerData, "execLayerData");
     const token = toAddress(tokenAddress, "token");
     const { application, client, from } = await resolveConnection(options);
+
+    // a chain without the portal would take the deposit and add no input
+    await assertDeployed(
+        client,
+        "ERC1155BatchPortal",
+        erc1155BatchPortalAddress,
+    );
 
     const tokenIds = options.tokenIds.map((tokenId) => parseAmount(tokenId, 0));
     const amounts = options.amounts.map((amount) => parseAmount(amount, 0));
@@ -255,7 +270,7 @@ export const depositErc1155Batch = async (
     // send deposit
     progress.start(`Depositing tokens to ${applicationLabel(application)}...`);
     const transactionHash = await client.writeContract(request);
-    await client.waitForTransactionReceipt({ hash: transactionHash });
+    await waitForSuccess(client, transactionHash, progress);
     progress.succeed(
         `Deposited ${amountLabel} to ${applicationLabel(application)}`,
     );
@@ -305,7 +320,7 @@ const approvePortal = async (options: {
         args: [portal, true],
     });
     const hash = await client.writeContract(request);
-    await client.waitForTransactionReceipt({ hash });
+    await waitForSuccess(client, hash, progress);
     progress.succeed(`Approved ERC1155Portal`);
     return hash;
 };

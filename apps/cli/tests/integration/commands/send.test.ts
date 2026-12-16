@@ -12,6 +12,7 @@ import {
 } from "viem";
 import {
     inputBoxAbi,
+    etherPortalAddress,
     inputBoxAddress,
     inputsAbi,
     selfHostedApplicationFactoryAbi,
@@ -24,7 +25,7 @@ import {
     waitHealthyEnvironment,
 } from "../../../src/exec/rollups";
 import { TEST_RUNTIME_VERSION } from "../config";
-import { createAnvilClient, devnetAccount, runCli } from "../devnet";
+import { createAnvilClient, devnetAccount, runCli, waitFor } from "../devnet";
 
 // The InputBox only takes inputs for an application contract, but the node
 // doesn't need to run it: each case creates one with the factory, with no
@@ -295,6 +296,116 @@ describe("send", () => {
                 "value '1,,2' is invalid for argument 'token-ids'. Item 2 is empty.",
             );
             expect(await inputCount(application)).toBe(0);
+        });
+    });
+
+    // a deposit or input that added nothing is an error, not a success
+    describe("an input or deposit that does not land", () => {
+        const cli = (args: string[]) =>
+            runCli({ appDir: directory, projectName }, args);
+
+        /**
+         * Runs the CLI with mining paused, and once its transaction is in the
+         * pool, after its simulation passed, replaces the code at `target`
+         * with an INVALID opcode for the block that mines it, so it reverts.
+         */
+        const runReverted = async (args: string[], target: Address) => {
+            const anvil = await createAnvilClient(projectName);
+            const code = await anvil.getCode({ address: target });
+            await anvil.setIntervalMining({ interval: 0 });
+            await anvil.setAutomine(false);
+            try {
+                const run = cli(args);
+                const ended = run.then(({ all }) => {
+                    throw new Error(`The CLI ended before sending:\n${all}`);
+                });
+                ended.catch(() => {});
+                await Promise.race([
+                    waitFor(async () => {
+                        const { pending } = await anvil.getTxpoolContent();
+                        if (Object.keys(pending).length === 0) {
+                            throw new Error("no pending transaction yet");
+                        }
+                    }),
+                    ended,
+                ]);
+                await anvil.setCode({ address: target, bytecode: "0xfe" });
+                await anvil.mine({ blocks: 1 });
+                await anvil.setCode({
+                    address: target,
+                    bytecode: code ?? "0x",
+                });
+                return await run;
+            } finally {
+                await anvil.setCode({
+                    address: target,
+                    bytecode: code ?? "0x",
+                });
+                await anvil.setIntervalMining({ interval: 1 });
+            }
+        };
+
+        it("should fail a send that reverted", async () => {
+            const application = await createApplication(8);
+            const { all, exitCode } = await runReverted(
+                [
+                    "send",
+                    "--application",
+                    application,
+                    "--encoding",
+                    "string",
+                    "hello",
+                ],
+                inputBoxAddress,
+            );
+            expect(exitCode, all).not.toBe(0);
+            expect(all).toMatch(/Transaction 0x[0-9a-f]{64} reverted/);
+            expect(all).not.toContain("Input sent");
+            expect(await inputCount(application)).toBe(0);
+        });
+
+        it("should fail a deposit that reverted", async () => {
+            const application = await createApplication(9);
+            const { all, exitCode } = await runReverted(
+                ["deposit", "ether", "1", "--application", application],
+                etherPortalAddress,
+            );
+            expect(exitCode, all).not.toBe(0);
+            expect(all).toMatch(/Transaction 0x[0-9a-f]{64} reverted/);
+            expect(all).not.toContain("Deposited");
+            expect(await inputCount(application)).toBe(0);
+        });
+
+        // as on a chain an older CLI started, whose portals live elsewhere
+        it("should refuse a deposit to a portal with no code", async () => {
+            const application = await createApplication(10);
+            const anvil = await createAnvilClient(projectName);
+            const code = await anvil.getCode({ address: etherPortalAddress });
+            await anvil.setCode({
+                address: etherPortalAddress,
+                bytecode: "0x",
+            });
+            try {
+                const { all, exitCode } = await cli([
+                    "deposit",
+                    "ether",
+                    "1",
+                    "--application",
+                    application,
+                ]);
+                expect(exitCode, all).not.toBe(0);
+                expect(all).toContain(
+                    `No EtherPortal at ${etherPortalAddress}`,
+                );
+                expect(
+                    await anvil.getBalance({ address: etherPortalAddress }),
+                ).toBe(0n);
+            } finally {
+                await anvil.setCode({
+                    address: etherPortalAddress,
+                    bytecode: code ?? "0x",
+                });
+            }
         });
     });
 });

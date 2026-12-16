@@ -3,6 +3,7 @@ import { formatUnits } from "viem";
 import { toHexBytes } from "../../base.js";
 import { etherPortalAbi, etherPortalAddress } from "../../contracts.js";
 import { resolveConnection } from "../connection.js";
+import { assertDeployed, waitForSuccess } from "../receipt.js";
 import {
     type Amount,
     type DepositOptions,
@@ -35,6 +36,9 @@ export const depositEther = async (
     toHexBytes(execLayerData, "execLayerData");
     const { application, client, from } = await resolveConnection(options);
 
+    // a chain without the portal would take the deposit and add no input
+    await assertDeployed(client, "EtherPortal", etherPortalAddress);
+
     const { decimals, symbol } = client.chain.nativeCurrency;
     const amount = parseAmount(options.amount, decimals);
 
@@ -62,7 +66,7 @@ export const depositEther = async (
         `Depositing ${amountLabel} to ${applicationLabel(application)}...`,
     );
     const transactionHash = await client.writeContract(request);
-    await client.waitForTransactionReceipt({ hash: transactionHash });
+    await waitForSuccess(client, transactionHash, progress);
     progress.succeed(
         `Deposited ${amountLabel} to ${applicationLabel(application)}`,
     );

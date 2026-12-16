@@ -72,7 +72,9 @@ A few things to keep in mind:
     display unit as a string (`"1.5"`) with no more decimals than the asset
     has, so a token ID is a whole number. A deposit that cannot be made throws a
     `DepositError` (`InsufficientBalanceError`, `InvalidAmountError` or
-    `TokenNotFoundError`);
+    `TokenNotFoundError`). An input or deposit whose transaction reverted throws
+    a `TransactionRevertedError`; on a chain without the InputBox or the portal,
+    they throw a `ContractNotDeployedError` before sending anything;
 -   `foreclose`, `refund` and `withdraw` send their transaction with
     cartesi-rollups-cli in the rollups node container, without asking for
     confirmation, and return its JSON output. With `stream: true` they attach

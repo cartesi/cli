@@ -67,6 +67,9 @@ export const createSendCommand = () => {
                 from: account,
                 payload,
                 projectName,
+            }).catch((error: unknown) => {
+                progress.fail();
+                throw error;
             });
             progress.succeed(
                 `Input sent to ${applicationAddress}: ${transactionHash}`,

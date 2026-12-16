@@ -10,6 +10,7 @@ import {
 import { isInteger, toAddress, toHexBytes } from "../base.js";
 import { inputBoxAbi, inputBoxAddress } from "../contracts.js";
 import { type ConnectionOptions, resolveConnection } from "./connection.js";
+import { assertDeployed, waitForSuccess } from "./receipt.js";
 
 /** Encoding of an application input. */
 export type InputEncoding = "abi" | "abi-packed" | "hex" | "string";
@@ -162,6 +163,9 @@ export const send = async (options: SendOptions): Promise<SendResult> => {
 
     const { application, client, from } = await resolveConnection(options);
 
+    // a chain without the InputBox can't take the input
+    await assertDeployed(client, "InputBox", inputBoxAddress);
+
     const { request } = await client.simulateContract({
         address: inputBoxAddress,
         abi: inputBoxAbi,
@@ -171,7 +175,7 @@ export const send = async (options: SendOptions): Promise<SendResult> => {
     });
 
     const transactionHash = await client.writeContract(request);
-    await client.waitForTransactionReceipt({ hash: transactionHash });
+    await waitForSuccess(client, transactionHash);
 
     return { application, from, payload, transactionHash };
 };
