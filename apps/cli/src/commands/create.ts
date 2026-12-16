@@ -1,7 +1,12 @@
 import { Command, Option } from "@commander-js/extra-typings";
 import chalk from "chalk";
 import ora from "ora";
-import { create, DEFAULT_TEMPLATES_BRANCH, TEMPLATES } from "../api/create.js";
+import {
+    create,
+    DEFAULT_TEMPLATES_BRANCH,
+    DirectoryNotEmptyError,
+    TEMPLATES,
+} from "../api/create.js";
 
 export const createCreateCommand = () => {
     return new Command("create")
@@ -16,17 +21,27 @@ export const createCreateCommand = () => {
             "cartesi/application-templates repository branch name to use",
             DEFAULT_TEMPLATES_BRANCH,
         )
-        .action(async (name, { branch, template }) => {
+        .option(
+            "--force",
+            "create the application in a directory that holds files, overwriting those the template has",
+            false,
+        )
+        .action(async (name, { branch, force, template }) => {
             const spinner = ora("Creating application...").start();
             try {
-                const { dir } = await create({ branch, name, template });
+                const { dir } = await create({ branch, force, name, template });
                 spinner.succeed(`Application created at ${chalk.cyan(dir)}`);
             } catch (e: unknown) {
+                const message = e instanceof Error ? e.message : String(e);
+                const hint =
+                    e instanceof DirectoryNotEmptyError
+                        ? ". Use --force to write the template over its files."
+                        : "";
                 spinner.fail(
-                    e instanceof Error
-                        ? `Error creating application: ${chalk.red(e.message)}`
-                        : String(e),
+                    `Error creating application: ${chalk.red(message + hint)}`,
                 );
+                // no application was created
+                process.exitCode = 1;
             }
         });
 };
