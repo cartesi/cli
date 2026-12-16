@@ -9,6 +9,7 @@ import {
 } from "./contracts.js";
 import {
     type AccountsDriveConfig,
+    NODE_TEMPLATE_PATH,
     proveAccountsDrive,
     replayMachine,
 } from "./exec/cartesi-rollups-machine-tool.js";
@@ -71,11 +72,19 @@ const FINALIZED_EPOCH_RETRY: RetryOptions = {
     factor: 1.2,
 };
 
+const isSameHash = (a: Hash, b: Hash) => a.toLowerCase() === b.toLowerCase();
+
 /**
  * Read the foreclosure state of the application from the chain. The node
  * observes it some blocks later, which is too late for a withdrawal that
- * follows another one. The last finalized machine root is the one the proofs
- * are checked against on chain.
+ * follows another one.
+ *
+ * The proofs are checked on chain against the last finalized machine root or,
+ * while the consensus has finalized none, against the template hash, as the
+ * Application contract does: the balances the template's accounts drive holds
+ * are withdrawable before the first epoch is finalized.
+ * @returns the foreclosure state, the root the proofs are checked against,
+ * and whether it is a finalized one
  */
 export const readForeclosureState = async (options: {
     application: Address;
@@ -83,30 +92,42 @@ export const readForeclosureState = async (options: {
 }) => {
     const { application, projectName } = options;
     const client = await getAnvilClient({ projectName });
-    const [foreclosed, [driveRootProven], validator] = await Promise.all([
-        client.readContract({
-            abi: iApplicationAbi,
-            address: application,
-            functionName: "isForeclosed",
-        }),
-        client.readContract({
-            abi: iApplicationAbi,
-            address: application,
-            functionName: "getAccountsDriveMerkleRoot",
-        }),
-        client.readContract({
-            abi: iApplicationAbi,
-            address: application,
-            functionName: "getOutputsMerkleRootValidator",
-        }),
-    ]);
-    const finalizedMachineRoot = await client.readContract({
+    const [foreclosed, [driveRootProven], validator, templateHash] =
+        await Promise.all([
+            client.readContract({
+                abi: iApplicationAbi,
+                address: application,
+                functionName: "isForeclosed",
+            }),
+            client.readContract({
+                abi: iApplicationAbi,
+                address: application,
+                functionName: "getAccountsDriveMerkleRoot",
+            }),
+            client.readContract({
+                abi: iApplicationAbi,
+                address: application,
+                functionName: "getOutputsMerkleRootValidator",
+            }),
+            client.readContract({
+                abi: iApplicationAbi,
+                address: application,
+                functionName: "getTemplateHash",
+            }),
+        ]);
+    const lastFinalizedRoot = await client.readContract({
         abi: iOutputsMerkleRootValidatorAbi,
         address: validator,
         args: [application],
         functionName: "getLastFinalizedMachineMerkleRoot",
     });
-    return { driveRootProven, finalizedMachineRoot, foreclosed };
+    const finalized = !isSameHash(lastFinalizedRoot, zeroHash);
+    return {
+        driveRootProven,
+        finalized,
+        finalizedMachineRoot: finalized ? lastFinalizedRoot : templateHash,
+        foreclosed,
+    };
 };
 
 /**
@@ -126,8 +147,6 @@ export const assertForeclosed = async (options: {
     }
     return state;
 };
-
-const isSameHash = (a: Hash, b: Hash) => a.toLowerCase() === b.toLowerCase();
 
 /**
  * Find the epoch the node has with the machine root finalized on chain. The
@@ -171,11 +190,14 @@ const waitForFinalizedEpoch = async (options: {
 /**
  * Replay the application up to its last finalized epoch, unless a previous
  * withdrawal already did it. Nothing is finalized after the foreclosure, so
- * the replayed machine never changes.
+ * the replayed machine never changes. While nothing is finalized, the proofs
+ * come from the template machine the node keeps, with nothing to replay.
  * @returns path of the replayed machine inside the rollups node container
  */
 export const replayLastFinalizedEpoch = async (options: {
     application: Address;
+    /** whether the consensus finalized an epoch, as {@link readForeclosureState} says */
+    finalized?: boolean;
     finalizedMachineRoot: Hash;
     io?: WithdrawIo;
     progress?: Progress;
@@ -184,20 +206,24 @@ export const replayLastFinalizedEpoch = async (options: {
 }): Promise<{ store: string }> => {
     const {
         application,
+        finalized = true,
         finalizedMachineRoot,
         io = defaultIo,
         progress: verbosity = "silent",
         projectName,
         retry = FINALIZED_EPOCH_RETRY,
     } = options;
-    if (isSameHash(finalizedMachineRoot, zeroHash)) {
-        throw new Error("No finalized epoch, there are no funds to withdraw");
-    }
 
     const progress = ora({
         isSilent: verbosity === "silent",
         text: "Looking up the last finalized epoch...",
     }).start();
+    if (!finalized) {
+        progress.succeed(
+            "Nothing is finalized yet, proving the template machine",
+        );
+        return { store: NODE_TEMPLATE_PATH };
+    }
     let epochIndex: bigint;
     try {
         epochIndex = await waitForFinalizedEpoch({
@@ -291,6 +317,12 @@ export const generateAccountProofs = async (options: {
         });
     if (!isSameHash(proof.machineRoot, finalizedMachineRoot)) {
         progress.fail();
+        // the template is the node's, never a cache to drop
+        if (store === NODE_TEMPLATE_PATH) {
+            throw new Error(
+                `Proof machine root ${proof.machineRoot} does not match the template hash ${finalizedMachineRoot} of the application`,
+            );
+        }
         // a cached snapshot that doesn't prove the finalized root would fail
         // every retry, so drop it and let the next run replay
         await io.removeNodePath({ path: store, projectName });
