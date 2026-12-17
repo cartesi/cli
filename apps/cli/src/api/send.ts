@@ -2,16 +2,15 @@ import {
     type Address,
     encodeAbiParameters,
     encodePacked,
-    getAddress,
     type Hash,
     type Hex,
-    isAddress,
-    isHex,
     parseAbiParameters,
     stringToHex,
 } from "viem";
+import { isInteger, toAddress, toHexBytes } from "../base.js";
 import { inputBoxAbi, inputBoxAddress } from "../contracts.js";
 import { type ConnectionOptions, resolveConnection } from "./connection.js";
+import { assertDeployed, waitForSuccess } from "./receipt.js";
 
 /** Encoding of an application input. */
 export type InputEncoding = "abi" | "abi-packed" | "hex" | "string";
@@ -40,11 +39,7 @@ export const encodeInput = async (
     const { encoding } = options;
     if (input) {
         if (encoding === "hex") {
-            // validate if is a hex value
-            if (!isHex(input)) {
-                throw new Error("input encoded as hex must start with 0x");
-            }
-            return input;
+            return toHexBytes(input, "input encoded as hex");
         }
         if (encoding === "string") {
             // encode UTF-8 string as hex
@@ -85,21 +80,21 @@ export const encodeInput = async (
                     case "int64":
                     case "int128":
                     case "int256":
-                        try {
-                            return BigInt(v);
-                        } catch {
-                            throw new Error(`Invalid uint value: ${v}`);
+                        // BigInt reads an empty item as 0, as in "1,,2"
+                        if (
+                            !isInteger(v, {
+                                signed: param.type.startsWith("int"),
+                            })
+                        ) {
+                            throw new Error(
+                                `Invalid ${param.type} value: ${v}`,
+                            );
                         }
+                        return BigInt(v.trim());
                     case "bytes":
-                        if (isHex(v)) {
-                            return v as Hex;
-                        }
-                        throw new Error(`Invalid bytes value: ${v}`);
+                        return toHexBytes(v, "bytes value");
                     case "address":
-                        if (isAddress(v)) {
-                            return getAddress(v);
-                        }
-                        throw new Error(`Invalid address value: ${v}`);
+                        return toAddress(v, "address value");
                     default:
                         throw new Error(`Unsupported type ${param.type}`);
                 }
@@ -115,9 +110,9 @@ export const encodeInput = async (
             const types = abiParameters.map((p) => p.type);
             return encodePacked(types, values);
         }
-        if (isHex(input)) {
+        if (input.startsWith("0x")) {
             // encoding not specified, if starts with 0x, assume hex
-            return input;
+            return toHexBytes(input, "input encoded as hex");
         }
         // encode UTF-8 string as hex
         return stringToHex(input);
@@ -130,7 +125,10 @@ export type SendOptions = ConnectionOptions &
         /** Input payload, encoded according to `encoding`. */
         input?: string;
 
-        /** Input payload already encoded as hex. Takes precedence over `input`. */
+        /**
+         * Input payload already encoded as hex, a whole number of bytes. Takes
+         * precedence over `input`.
+         */
         payload?: Hex;
     };
 
@@ -156,12 +154,17 @@ export type SendResult = {
 export const send = async (options: SendOptions): Promise<SendResult> => {
     // encode the payload, unless it is already encoded
     const payload =
-        options.payload ?? (await encodeInput(options.input, options));
+        options.payload !== undefined
+            ? toHexBytes(options.payload, "payload")
+            : await encodeInput(options.input, options);
     if (!payload) {
         throw new Error("Undefined input payload");
     }
 
     const { application, client, from } = await resolveConnection(options);
+
+    // a chain without the InputBox can't take the input
+    await assertDeployed(client, "InputBox", inputBoxAddress);
 
     const { request } = await client.simulateContract({
         address: inputBoxAddress,
@@ -172,7 +175,7 @@ export const send = async (options: SendOptions): Promise<SendResult> => {
     });
 
     const transactionHash = await client.writeContract(request);
-    await client.waitForTransactionReceipt({ hash: transactionHash });
+    await waitForSuccess(client, transactionHash);
 
     return { application, from, payload, transactionHash };
 };

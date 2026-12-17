@@ -48,7 +48,17 @@ describe("resolveNodeApplication", () => {
                 io: io("running", deployed),
                 projectName: "dapp",
             }),
-        ).rejects.toThrow("Invalid application address 0x123");
+        ).rejects.toThrow("Invalid application: 0x123 is not a valid address");
+    });
+
+    it("should reject an empty application", async () => {
+        await expect(
+            resolveNodeApplication({
+                application: "",
+                io: io("running", deployed),
+                projectName: "dapp",
+            }),
+        ).rejects.toThrow("Invalid application:  is not a valid address");
     });
 
     it("should use the application deployed for the current machine", async () => {

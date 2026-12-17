@@ -1,6 +1,14 @@
 import { describe, expect, it } from "bun:test";
 import { parse } from "../../src/config.js";
-import { buildMachineArgs } from "../../src/machine.js";
+import { buildMachineArgs, quoteEnvValue } from "../../src/machine.js";
+
+// the --env arguments of a machine built from an image with the given ENV
+const envArgs = (env: string[], toml = "") =>
+    buildMachineArgs(
+        parse([`[machine]\nentrypoint = "/bin/sh"\n${toml}`]),
+        { cmd: [], entrypoint: [], env, workdir: "/" },
+        {},
+    ).filter((arg) => arg.startsWith("--env="));
 
 const argsOf = (toml: string) =>
     buildMachineArgs(
@@ -105,5 +113,87 @@ describe("buildMachineArgs", () => {
         expect(flashDriveArg(toml, "accounts")).toBe(
             "--flash-drive=label:accounts,data_filename:accounts.raw,mount:false,user:dapp",
         );
+    });
+});
+
+describe("buildMachineArgs environment", () => {
+    it("should keep the whole value of an image ENV entry", () => {
+        expect(
+            envArgs([
+                "APP_OPTS=--mode=prod",
+                "DB_URL=postgres://app@db/app?sslmode=require&connect_timeout=10",
+                "CONFIG_B64=eyJmZWUiOjMwfQ==",
+                "SEPARATORS=a=b=c",
+                "EMPTY=",
+                "PLAIN=hello",
+            ]),
+        ).toEqual([
+            '--env=APP_OPTS="--mode=prod"',
+            '--env=DB_URL="postgres://app@db/app?sslmode=require&connect_timeout=10"',
+            '--env=CONFIG_B64="eyJmZWUiOjMwfQ=="',
+            '--env=SEPARATORS="a=b=c"',
+            '--env=EMPTY=""',
+            '--env=PLAIN="hello"',
+        ]);
+    });
+
+    it("should keep a value with spaces", () => {
+        expect(envArgs(["GREETING=hello world"])).toEqual([
+            '--env=GREETING="hello world"',
+        ]);
+    });
+
+    it("should escape what the init script's shell reads between double quotes", () => {
+        expect(envArgs(['PRICE=cost$5 "net" `id` back\\slash'])).toEqual([
+            '--env=PRICE="cost\\$5 \\"net\\" \\`id\\` back\\\\slash"',
+        ]);
+    });
+
+    it("should escape the values of the env table too", () => {
+        expect(envArgs([], '[machine.env]\nPRICE = "cost$5"')).toEqual([
+            '--env=PRICE="cost\\$5"',
+        ]);
+    });
+
+    it("should let the env table override the image ENV", () => {
+        expect(
+            envArgs(
+                ["APP_OPTS=--mode=dev", "PLAIN=hello"],
+                '[machine.env]\nAPP_OPTS = "--mode=prod"',
+            ),
+        ).toEqual(['--env=APP_OPTS="--mode=prod"', '--env=PLAIN="hello"']);
+    });
+
+    it("should ignore the image ENV when use_docker_env is off", () => {
+        expect(
+            envArgs(["APP_OPTS=--mode=prod"], "use_docker_env = false"),
+        ).toEqual([]);
+    });
+});
+
+describe("quoteEnvValue", () => {
+    it("should quote a plain value", () => {
+        expect(quoteEnvValue("hello")).toBe('"hello"');
+        expect(quoteEnvValue("")).toBe('""');
+    });
+
+    it("should give every value back as written through a shell", () => {
+        const values = [
+            "--mode=prod",
+            "eyJmZWUiOjMwfQ==",
+            `cost$5 "net" \`id\` back\\slash $(id) $\{HOME}`,
+            "a=b=c",
+            "",
+            "line1\nline2",
+            "tail\\",
+        ];
+        const script = values
+            .map(
+                (value, index) =>
+                    `export V${index}=${quoteEnvValue(value)}\nprintf '%s\\0' "$V${index}"`,
+            )
+            .join("\n");
+        const { stdout } = Bun.spawnSync(["sh", "-c", script]);
+        expect(stdout.toString().split("\0").slice(0, -1)).toEqual(values);
     });
 });

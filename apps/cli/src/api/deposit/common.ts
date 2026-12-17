@@ -73,10 +73,39 @@ export type DepositResult = {
 };
 
 /**
- * Convert an {@link Amount} to the base unit of the asset.
+ * Convert an {@link Amount} to the base unit of the asset. A string with more
+ * decimals than the asset has, such as `"1.5"` for a token ID, is refused
+ * instead of rounded, so the amount deposited is the one given.
  * @param amount amount in base units, or in display units as a string
  * @param decimals number of decimals of the asset
  * @returns the amount in the base unit of the asset
+ * @throws {InvalidAmountError} when the amount isn't a number, is negative, or
+ * has more decimals than the asset
  */
-export const parseAmount = (amount: Amount, decimals: number): bigint =>
-    typeof amount === "bigint" ? amount : parseUnits(amount, decimals);
+export const parseAmount = (amount: Amount, decimals: number): bigint => {
+    const value =
+        typeof amount === "bigint" ? amount : parseDecimal(amount, decimals);
+    if (value < 0n) {
+        throw new InvalidAmountError(`${amount} is negative`);
+    }
+    return value;
+};
+
+const parseDecimal = (amount: string, decimals: number): bigint => {
+    let value: bigint;
+    try {
+        value = parseUnits(amount, decimals);
+    } catch {
+        throw new InvalidAmountError(`${amount} is not a number`);
+    }
+    // parseUnits rounds extra decimals; trailing zeros don't change the amount
+    const fraction = (amount.split(".")[1] ?? "").replace(/0+$/, "");
+    if (fraction.length > decimals) {
+        throw new InvalidAmountError(
+            decimals === 0
+                ? `${amount} is not a whole number`
+                : `${amount} has more than ${decimals} decimals`,
+        );
+    }
+    return value;
+};

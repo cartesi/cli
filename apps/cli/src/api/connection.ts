@@ -1,5 +1,5 @@
-import { type Address, getAddress } from "viem";
-import { getProjectName } from "../base.js";
+import type { Address } from "viem";
+import { getProjectName, toAddress } from "../base.js";
 import { getApplicationAddress } from "../exec/rollups.js";
 import { connect, type DevnetClient, getDefaultSender } from "../wallet.js";
 
@@ -12,7 +12,7 @@ export type ConnectionOptions = {
 
     /**
      * Address of the transaction sender, which is impersonated.
-     * @default the first account of the devnet
+     * @default the default devnet sender account
      */
     from?: Address;
 
@@ -62,10 +62,11 @@ export const resolveConnection = async (
     const projectName = getProjectName(options);
 
     // resolve the application address from the local node, if not provided.
-    // A given address is checksummed, which also rejects a malformed one
-    const application = options.application
-        ? getAddress(options.application)
-        : await getApplicationAddress({ projectName });
+    // A given address, an empty one included, is validated as the CLI does
+    const application =
+        options.application !== undefined
+            ? toAddress(options.application, "application")
+            : await getApplicationAddress({ projectName });
     if (!application) {
         throw new Error(
             `Unable to resolve the address of the application of project '${projectName}', make sure it is deployed, or define 'application'`,
@@ -83,9 +84,10 @@ export const resolveConnection = async (
 
     // the transaction sender, impersonated. Checksummed, as the addresses read
     // from the chain are, for the deposits to compare them
-    const from = options.from
-        ? getAddress(options.from)
-        : await getDefaultSender(client);
+    const from =
+        options.from !== undefined
+            ? toAddress(options.from, "sender")
+            : await getDefaultSender(client);
 
     return { application, client, from, projectName };
 };

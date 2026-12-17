@@ -43,8 +43,9 @@ import {
     runnableNodes,
     sentriesOf,
 } from "../prt.js";
+import { describeRpcFailure, redactUrl } from "../redact.js";
 import type { ForkConfig } from "../types/chain.js";
-import { assertForkConfig } from "../validations.js";
+import { assertForkConfig, assertRpcUrl } from "../validations.js";
 import { connect } from "../wallet.js";
 import { DEVNET_GUARDIAN, getWithdrawalConfig } from "../withdrawal.js";
 import {
@@ -227,20 +228,34 @@ export const configureFork = async (options: {
         return undefined;
     }
 
-    const url = options.forkUrl;
+    const url = options.forkUrl.trim();
+    assertRpcUrl(url, "fork URL");
 
     // create a client to upstream so we can query it
     const client = createPublicClient({
         transport: http(url),
     });
 
+    // the RPC client's message quotes the whole URL, whose path or query may
+    // hold an API key, so a failure is reported without it. The original error
+    // isn't kept as the cause, as it holds the URL too.
+    const query = async <T>(request: () => Promise<T>): Promise<T> => {
+        try {
+            return await request();
+        } catch (error: unknown) {
+            throw new Error(
+                `Unable to reach the fork RPC at ${redactUrl(url)}: ${describeRpcFailure(error, url)}`,
+            );
+        }
+    };
+
     // use explicit fork-block-number or query from upstream
     const blockNumber = options.forkBlockNumber
         ? BigInt(options.forkBlockNumber)
-        : await client.getBlockNumber();
+        : await query(() => client.getBlockNumber());
 
     // need to query fork chainId if forkUrl is specified
-    const chainId = await client.getChainId();
+    const chainId = await query(() => client.getChainId());
 
     return { blockNumber, chainId, url };
 };

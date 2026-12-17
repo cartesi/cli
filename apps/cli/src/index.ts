@@ -16,6 +16,7 @@ import { createSendCommand } from "./commands/send.js";
 import { createShellCommand } from "./commands/shell.js";
 import { createStatusCommand } from "./commands/status.js";
 import { createWithdrawCommand } from "./commands/withdraw.js";
+import { redactKnownUrls, urlOptionValues } from "./redact.js";
 
 const splash = String.raw`         .
         / \
@@ -54,8 +55,15 @@ const handleError = (err: unknown) => {
     if (process.env.NODE_ENV === "development") {
         console.error(err);
     } else {
-        // in production, only print the error message, not the stack trace
-        console.error(err instanceof Error ? err.message : String(err));
+        // in production, only print the error message, not the stack trace,
+        // without the path or query of an RPC URL the user gave, which may
+        // hold an API key
+        console.error(
+            redactKnownUrls(
+                err instanceof Error ? err.message : String(err),
+                urlOptionValues(process.argv),
+            ),
+        );
     }
     process.exit(1);
 };

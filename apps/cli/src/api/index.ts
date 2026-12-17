@@ -9,6 +9,10 @@ export * from "./foreclose.js";
 export * from "./hash.js";
 export * from "./logs.js";
 export {
+    ContractNotDeployedError,
+    TransactionRevertedError,
+} from "./receipt.js";
+export {
     NodeCommandError,
     type RecoveryOptions,
     type RecoveryResult,

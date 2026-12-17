@@ -1,5 +1,6 @@
-import { Command } from "@commander-js/extra-typings";
+import { Command, Option } from "@commander-js/extra-typings";
 import select from "@inquirer/select";
+import { parseAddress } from "../base.js";
 import {
     createErc1155BatchCommand,
     createErc1155SingleCommand,
@@ -12,11 +13,18 @@ export const createDepositCommand = () => {
     const command = new Command("deposit")
         .description("Deposits an asset to the application")
         .configureHelp({ showGlobalOptions: true })
-        .option(
-            "--from <address>",
-            "input sender address (default: devnet account 8)",
+        .addOption(
+            new Option(
+                "--from <address>",
+                "input sender address (default: devnet account 8)",
+            ).argParser(parseAddress),
         )
-        .option("--application <address>", "application address")
+        .addOption(
+            new Option(
+                "--application <address>",
+                "application address",
+            ).argParser(parseAddress),
+        )
         .option(
             "--project-name <string>",
             "name of project (used by docker compose and cartesi-rollups-node)",

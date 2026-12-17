@@ -49,6 +49,7 @@ const proveAccount = async (options: {
     accountIndex?: number;
     application: Address;
     driveRootProven: boolean;
+    finalized: boolean;
     finalizedMachineRoot: Hash;
     progress: Progress;
     projectName: string;
@@ -60,6 +61,7 @@ const proveAccount = async (options: {
         accountIndex,
         application,
         driveRootProven,
+        finalized,
         finalizedMachineRoot,
         progress,
         projectName,
@@ -73,6 +75,7 @@ const proveAccount = async (options: {
 
     const { store } = await replayLastFinalizedEpoch({
         application,
+        finalized,
         finalizedMachineRoot,
         progress,
         projectName,
@@ -160,10 +163,11 @@ export const withdraw = async (
         application: options.application,
         projectName,
     });
-    const { driveRootProven, finalizedMachineRoot } = await assertForeclosed({
-        application,
-        projectName,
-    });
+    const { driveRootProven, finalized, finalizedMachineRoot } =
+        await assertForeclosed({
+            application,
+            projectName,
+        });
 
     let withdrawProofFile: string;
     let tmpProofFile: string | undefined;
@@ -186,6 +190,7 @@ export const withdraw = async (
                 accountIndex,
                 application,
                 driveRootProven,
+                finalized,
                 finalizedMachineRoot,
                 progress,
                 projectName,

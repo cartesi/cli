@@ -1,5 +1,6 @@
 import chalk from "chalk";
-import { type Address, erc20Abi, formatUnits, getAddress } from "viem";
+import { type Address, erc20Abi, formatUnits } from "viem";
+import { toAddress, toHexBytes } from "../../base.js";
 import {
     erc20PortalAbi,
     erc20PortalAddress,
@@ -7,6 +8,7 @@ import {
 } from "../../contracts.js";
 import type { DevnetClient } from "../../wallet.js";
 import { resolveConnection } from "../connection.js";
+import { assertDeployed, waitForSuccess } from "../receipt.js";
 import {
     type Amount,
     type DepositOptions,
@@ -79,9 +81,15 @@ export const depositErc20 = async (
 ): Promise<DepositErc20Result> => {
     const { execLayerData = "0x", token: address = testFungibleTokenAddress } =
         options;
+    // whole bytes, which would be padded otherwise
+    toHexBytes(execLayerData, "execLayerData");
+    const tokenAddress = toAddress(address, "token");
     const { application, client, from } = await resolveConnection(options);
 
-    const token = await readErc20Token(client, getAddress(address));
+    // a chain without the portal would take the deposit and add no input
+    await assertDeployed(client, "ERC20Portal", erc20PortalAddress);
+
+    const token = await readErc20Token(client, tokenAddress);
     const { decimals, symbol } = token;
     const amount = parseAmount(options.amount, decimals);
 
@@ -120,9 +128,7 @@ export const depositErc20 = async (
             args: [erc20PortalAddress, amount],
         });
         approvalTransactionHash = await client.writeContract(request);
-        await client.waitForTransactionReceipt({
-            hash: approvalTransactionHash,
-        });
+        await waitForSuccess(client, approvalTransactionHash, progress);
         progress.succeed(`Approved ${amountLabel}`);
     }
 
@@ -140,7 +146,7 @@ export const depositErc20 = async (
         `Depositing ${amountLabel} to ${applicationLabel(application)}...`,
     );
     const transactionHash = await client.writeContract(request);
-    await client.waitForTransactionReceipt({ hash: transactionHash });
+    await waitForSuccess(client, transactionHash, progress);
     progress.succeed(
         `Deposited ${amountLabel} to ${applicationLabel(application)}`,
     );

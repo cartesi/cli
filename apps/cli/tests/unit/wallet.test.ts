@@ -1,8 +1,9 @@
 import { describe, expect, it } from "bun:test";
-import { DEVNET_MNEMONIC } from "../../src/compose/node";
 import type { Address } from "viem";
 import { mnemonicToAccount } from "viem/accounts";
+import { DEVNET_MNEMONIC } from "../../src/compose/node";
 import {
+    connect,
     DEFAULT_SENDER_INDEX,
     DEVNET_ACCOUNTS,
     findMnemonicAccountIndex,
@@ -107,4 +108,36 @@ describe("getDevnetAccount", () => {
             );
         },
     );
+});
+
+describe("connect", () => {
+    it("should refuse an RPC URL that isn't http(s), without showing it", async () => {
+        for (const rpcUrl of [
+            "127.0.0.1:8545/v2/KEY",
+            "htp://127.0.0.1:8545/v2/KEY",
+            "ws://127.0.0.1:8545/v2/KEY",
+            "http://127.0.0.1:99999/v2/KEY",
+            "http://999.999.999.999/v2/KEY",
+        ]) {
+            await expect(connect({ rpcUrl })).rejects.toThrow(
+                new Error(
+                    "The RPC URL must be an http(s) URL with a DNS name or IP address",
+                ),
+            );
+        }
+    });
+
+    it("should take an http(s) RPC URL", async () => {
+        const client = await connect({
+            rpcUrl: "https://rpc.example.com/v2/KEY",
+        });
+        expect(client.transport.url).toBe("https://rpc.example.com/v2/KEY");
+    });
+
+    it("should take an RPC URL with surrounding spaces and normalize it", async () => {
+        const client = await connect({
+            rpcUrl: " https://rpc.example.com/v2/KEY \n",
+        });
+        expect(client.transport.url).toBe("https://rpc.example.com/v2/KEY");
+    });
 });

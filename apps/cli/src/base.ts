@@ -6,8 +6,10 @@ import {
     type Address,
     getAddress,
     type Hash,
+    type Hex,
     isAddress,
     isHash,
+    isHex,
     zeroHash,
 } from "viem";
 import { foundry } from "viem/chains";
@@ -213,15 +215,106 @@ export const getServiceHealth = async (options: {
     return info?.Health;
 };
 
-export const parseAddress = (value: string): Address | undefined => {
-    if (isAddress(value)) {
-        return getAddress(value);
+const ADDRESS_EXPECTED = "expected a checksummed or all-lowercase one";
+
+/**
+ * Checksum an address the user gave, refusing an invalid or empty one.
+ * @param role what the address is for, named in the error
+ */
+export const toAddress = (value: string, role: string): Address => {
+    if (!isAddress(value)) {
+        throw new Error(
+            `Invalid ${role}: ${value} is not a valid address, ${ADDRESS_EXPECTED}`,
+        );
     }
-    if (value !== "") {
-        throw new InvalidArgumentError(`Invalid address: ${value}`);
-    }
-    return undefined;
+    return getAddress(value);
 };
+
+/** Commander parser of an address option, as {@link toAddress}. */
+export const parseAddress = (value: string): Address => {
+    try {
+        return toAddress(value, "address");
+    } catch {
+        // Commander's message already quotes the value
+        throw new InvalidArgumentError(
+            `Not a valid address, ${ADDRESS_EXPECTED}.`,
+        );
+    }
+};
+
+/**
+ * Validate hex the user gave: `0x` and an even number of hex digits, whole
+ * bytes, which would otherwise be padded, or sent as text.
+ * @param role what the value is, named in the error
+ */
+export const toHexBytes = (value: string, role: string): Hex => {
+    if (!value.startsWith("0x")) {
+        throw new Error(`${role} must start with 0x`);
+    }
+    if (!isHex(value)) {
+        throw new Error(`${role} must hold only hex digits after 0x`);
+    }
+    if (!isHex(value, { even: true })) {
+        throw new Error(
+            `${role} must have an even number of hex digits, a whole number of bytes`,
+        );
+    }
+    return value;
+};
+
+/** Commander parser of a hex option, such as layer data, as {@link toHexBytes}. */
+export const parseHex = (value: string): Hex => {
+    try {
+        return toHexBytes(value, "value");
+    } catch {
+        throw new InvalidArgumentError(
+            "Not valid hex, expected 0x followed by an even number of hex digits.",
+        );
+    }
+};
+
+// an integer in decimal or in hex, as BigInt reads it, with a sign only in
+// decimal, as BigInt refuses one in hex
+const INTEGER = /^(?:\d+|0x[0-9a-fA-F]+)$/;
+const SIGNED_INTEGER = /^(?:-?\d+|0x[0-9a-fA-F]+)$/;
+
+/**
+ * Whether a text is an integer that BigInt reads as written. An empty text,
+ * which BigInt reads as 0, a fraction or an exponent is not.
+ * @param options `signed` to also take a negative integer
+ */
+export const isInteger = (
+    value: string,
+    options: { signed?: boolean } = {},
+): boolean => (options.signed ? SIGNED_INTEGER : INTEGER).test(value.trim());
+
+/**
+ * Parse a non-negative integer, such as a token ID or a number of units.
+ * Fractions and anything else BigInt would misread are refused.
+ */
+export const parseBigint = (value: string): bigint => {
+    if (!isInteger(value)) {
+        throw new InvalidArgumentError("Not a non-negative integer.");
+    }
+    return BigInt(value.trim());
+};
+
+/**
+ * Parse a comma separated list of non-negative integers. An empty item, as in
+ * `1,,2` or `1,2,`, is refused instead of read as zero.
+ */
+export const parseBigintList = (value: string): bigint[] =>
+    value.split(",").map((item, index) => {
+        if (item.trim() === "") {
+            throw new InvalidArgumentError(`Item ${index + 1} is empty.`);
+        }
+        if (!isInteger(item)) {
+            throw new InvalidArgumentError(
+                `Item ${index + 1} is not a non-negative integer.`,
+            );
+        }
+        return BigInt(item.trim());
+    });
 
 export const parseHash = (value: string): Hash => {
     if (isHash(value)) {

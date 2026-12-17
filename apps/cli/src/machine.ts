@@ -44,6 +44,15 @@ const nvram = (label: string, config: NvramConfig): string => {
     return `--nvram=${vars.join(",")}`;
 };
 
+/**
+ * Quote an environment variable value for the init script of the machine.
+ * cartesi-machine writes `--env=NAME=VALUE` as `export NAME=VALUE` into that
+ * script, which a shell runs, so the value goes between double quotes with the
+ * characters the shell still reads there escaped: it arrives as written.
+ */
+export const quoteEnvValue = (value: string): string =>
+    `"${value.replace(/[\\"$`]/g, "\\$&")}"`;
+
 export type BootMachineOptions = {
     finalHash?: boolean;
     interactive?: boolean;
@@ -72,11 +81,18 @@ export const buildMachineArgs = (
     // increasing precedence: docker image ENV, env_file, then the env object
     const envMap: Record<string, string> = {};
 
-    // environment variables of docker image
+    // environment variables of docker image, each a NAME=VALUE entry split at
+    // its first "=" only, as docker does, since the value may hold more
     if (useDockerEnv) {
         for (const variable of info?.env ?? []) {
-            const [key, value = ""] = variable.split("=");
-            envMap[key] = value;
+            const separator = variable.indexOf("=");
+            if (separator < 0) {
+                envMap[variable] = "";
+            } else {
+                envMap[variable.slice(0, separator)] = variable.slice(
+                    separator + 1,
+                );
+            }
         }
     }
 
@@ -89,7 +105,7 @@ export const buildMachineArgs = (
     Object.assign(envMap, envConfig);
 
     const envs = Object.entries(envMap).map(
-        ([key, value]) => `--env=${key}="${value}"`,
+        ([key, value]) => `--env=${key}=${quoteEnvValue(value)}`,
     );
 
     // check if we need a rootfstype boot arg

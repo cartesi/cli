@@ -3,7 +3,7 @@ import {
     Option,
     type OptionValues,
 } from "@commander-js/extra-typings";
-import { parseAccountIndex } from "../base.js";
+import { parseAccountIndex, parseAddress } from "../base.js";
 
 /**
  * Add the options shared by the fund recovery commands: the application and
@@ -20,7 +20,12 @@ export const addRecoveryOptions = <
     accountIndexDescription: string,
 ) =>
     command
-        .option("--application <address>", "application address")
+        .addOption(
+            new Option(
+                "--application <address>",
+                "application address",
+            ).argParser(parseAddress),
+        )
         .option(
             "--project-name <string>",
             "name of project (used by docker compose and cartesi-rollups-node)",

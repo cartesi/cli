@@ -21,6 +21,7 @@ import { getProjectName } from "./base.js";
 import { DEVNET_MNEMONIC } from "./compose/node.js";
 import { PREFERRED_PORT } from "./config.js";
 import { getProjectPort } from "./exec/rollups.js";
+import { assertRpcUrl } from "./validations.js";
 
 // the type is explicit because the one inferred by defineChain cannot be named
 // from outside viem, which breaks declaration emit
@@ -80,7 +81,8 @@ export const connect = async (options: {
     interactive?: boolean;
 }): Promise<DevnetClient> => {
     // resolve rpc url
-    const rpcUrl = await getRpcUrl(options);
+    const rpcUrl = (await getRpcUrl(options)).trim();
+    assertRpcUrl(rpcUrl, "RPC URL");
 
     // create test client
     const client = createTestClient({

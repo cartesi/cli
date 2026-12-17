@@ -1,5 +1,6 @@
 import { describe, expect, it } from "bun:test";
-import { type Hash, toHex, zeroHash } from "viem";
+import { type Hash, toHex } from "viem";
+import { NODE_TEMPLATE_PATH } from "../../../src/exec/cartesi-rollups-machine-tool";
 import {
     generateAccountProofs,
     proofStorePath,
@@ -84,16 +85,19 @@ describe("replayStorePath", () => {
 describe("replayLastFinalizedEpoch", () => {
     const store = replayStorePath(application, 1n);
 
-    it("should stop when nothing was finalized on chain", async () => {
+    // the Application checks the proofs against its template hash then, so
+    // the balances of the template's accounts drive are withdrawable
+    it("should prove the template machine when nothing was finalized", async () => {
         const { calls, io } = recordingIo({});
-        await expect(
-            replayLastFinalizedEpoch({
+        expect(
+            await replayLastFinalizedEpoch({
                 application,
-                finalizedMachineRoot: zeroHash,
+                finalized: false,
+                finalizedMachineRoot: root,
                 io,
                 projectName: "dapp",
             }),
-        ).rejects.toThrow("there are no funds to withdraw");
+        ).toEqual({ store: NODE_TEMPLATE_PATH });
         expect(calls).toEqual([]);
     });
 
@@ -206,6 +210,22 @@ describe("generateAccountProofs", () => {
             store,
         });
         expect(proof.withdrawProofFile).toBe("/tmp/withdraw-proof.json");
+        expect(calls).toEqual(["prove"]);
+    });
+
+    it("should never remove the template when its proof doesn't match", async () => {
+        const { calls, io } = recordingIo({ proofRoot: otherRoot });
+        await expect(
+            generateAccountProofs({
+                account,
+                application,
+                driveConfig,
+                io,
+                finalizedMachineRoot: root,
+                projectName: "dapp",
+                store: NODE_TEMPLATE_PATH,
+            }),
+        ).rejects.toThrow("does not match the template hash");
         expect(calls).toEqual(["prove"]);
     });
 
